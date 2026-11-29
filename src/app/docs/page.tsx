@@ -32,6 +32,7 @@ export default function Docs() {
   const mainnetAddrs: [string, string | undefined][] = [
     ...MAINNET_MARKETS.map((m) => [`LengoMarket · ${m.pair}`, m.market] as [string, string | undefined]),
     ["ChainlinkOracle · Adapter", DEPLOYMENTS.mainnet.oracle],
+    ["TimelockController · 48h Oracle Owner", "0x5C0B61b5419edF0b79E35B4A6D8ADbBfab20493A"],
     ["Chainlink · ETH/USD Proxy", CHAINLINK_ETH_USD],
     ["USDG · Debt Token (6 dec)", DEPLOYMENTS.mainnet.debtAsset],
     ["$LENGO · Utility Token (18 dec)", MAINNET_LENGO_TOKEN],
@@ -263,6 +264,14 @@ Est. Liquidation Price  = D / (collateralQuantity × liquidationThreshold)`}</pr
                   <span>Cross-Chain Pool Supply #2 (0.13 USDG)</span>
                   <b><a href="https://robinhoodchain.blockscout.com/tx/0x970c967609fa3983467ebd3e781126dee2dadfa380151f266d219227a931a046" target="_blank" rel="noreferrer">0x970c96…a046 ↗</a></b>
                 </div>
+                <div className={d.proofItem}>
+                  <span>L-2 Fix · WETH 90,000s Heartbeat</span>
+                  <b><a href="https://robinhoodchain.blockscout.com/tx/0xc24e942895d3afa8afe86549a1cf170937080032a9195b0299f73e2cd8f1b7ee" target="_blank" rel="noreferrer">0xc24e94…b7ee ↗</a></b>
+                </div>
+                <div className={d.proofItem}>
+                  <span>M-1 Fix · 48h Timelock Handoff</span>
+                  <b><a href="https://robinhoodchain.blockscout.com/tx/0x61b98326119ff14ef44e12af7ff47571c073f3e1fb55963264e7c103a01857b7" target="_blank" rel="noreferrer">0x61b983…57b7 ↗</a></b>
+                </div>
               </div>
 
               {/* Column 2: 1Click Cross-Chain Payouts */}
@@ -387,15 +396,15 @@ Est. Liquidation Price  = D / (collateralQuantity × liquidationThreshold)`}</pr
                 </p>
               </div>
               <div className={d.docCard}>
-                <div className={d.docCardHead}><b>Oracle &amp; Guardian Ownership</b><em>Ownable2Step</em></div>
+                <div className={d.docCardHead}><b>Oracle &amp; Guardian Ownership (M-1 Fixed ✅)</b><em>48h Timelock</em></div>
                 <p>
-                  Each <code>LengoMarket</code> references <code>ChainlinkOracle</code> (<a href={addrUrl(DEPLOYMENTS.mainnet.oracle ?? "0xAc892397986B84ff42894739F05fE884D1D4c6da", "mainnet")} target="_blank" rel="noreferrer">0xAc89…c6da ↗</a>), which inherits <code>Ownable2Step</code>. Its owner (currently deployer/guardian <code>0x9178…7681</code> with EIP-7702 wallet delegation; <code>setGuardian</code> is single-step) can configure feeds via <code>setFeed</code> and <code>setFixedPeg</code> ($1.00 USDG). Transitioning ownership to a ≥ 48h timelock + multisig is tracked as priority hardening.
+                  Each <code>LengoMarket</code> references <code>ChainlinkOracle</code> (<a href={addrUrl(DEPLOYMENTS.mainnet.oracle ?? "0xAc892397986B84ff42894739F05fE884D1D4c6da", "mainnet")} target="_blank" rel="noreferrer">0xAc89…c6da ↗</a>), which inherits <code>Ownable2Step</code>. Following HEY Research Lab&apos;s M-1 recommendation, <code>ChainlinkOracle</code> ownership has been transferred onchain (<a href="https://robinhoodchain.blockscout.com/tx/0x61b98326119ff14ef44e12af7ff47571c073f3e1fb55963264e7c103a01857b7" target="_blank" rel="noreferrer">tx 0x61b9…57b7 ↗</a>) to an OpenZeppelin <code>TimelockController</code> (<a href="https://robinhoodchain.blockscout.com/address/0x5C0B61b5419edF0b79E35B4A6D8ADbBfab20493A" target="_blank" rel="noreferrer">0x5C0B…493A ↗</a>) enforcing a <b>48-hour (172,800 s) minimum delay</b> on any future <code>setFeed</code> or <code>setFixedPeg</code> change.
                 </p>
               </div>
               <div className={d.docCard}>
-                <div className={d.docCardHead}><b>Feed Heartbeats &amp; Market Sessions</b><em>Chainlink + Harmonic</em></div>
+                <div className={d.docCardHead}><b>Feed Heartbeats &amp; Sessions (L-2 Fixed ✅)</b><em>Chainlink + Harmonic</em></div>
                 <p>
-                  <code>borrow</code>, <code>liquidate</code>, and leveraged <code>withdrawCollateral</code> require a fresh price reading. ETH/USD on Robinhood Chain operates on a 24h heartbeat + deviation trigger (aligning oracle <code>maxStaleness</code> &gt; 7,200 s keeps liquidations active during low-volatility windows). <code>NVDA</code> and <code>TSLA</code> use 24/7 feeds, while <code>AAPL</code> tracks US market hours. Lengo now supports live session status (<code>Open</code> / <code>Closed</code> / <code>Halted</code>) via the <a href="https://harmonicagent.solutions/api/keeper/session?tokens=NVDA,TSLA,AAPL" target="_blank" rel="noreferrer">Harmonic Agent Session Oracle ↗</a>.
+                  <code>borrow</code>, <code>liquidate</code>, and leveraged <code>withdrawCollateral</code> require a fresh price reading. Following HEY Research Lab&apos;s L-2 recommendation, <code>WETH</code> and <code>USDe</code> <code>maxStaleness</code> in <code>ChainlinkOracle</code> have been aligned onchain to <b>90,000 s (25h)</b> (<a href="https://robinhoodchain.blockscout.com/tx/0xc24e942895d3afa8afe86549a1cf170937080032a9195b0299f73e2cd8f1b7ee" target="_blank" rel="noreferrer">tx 0xc24e…b7ee ↗</a> &amp; <a href="https://robinhoodchain.blockscout.com/tx/0xd5bda680d35dbb2e91978ea75f36f8c5d26a927bea470f272e78005fb73d9d25" target="_blank" rel="noreferrer">tx 0xd5bd…9d25 ↗</a>) to match Chainlink&apos;s 24h heartbeat. Lengo also integrates live stock session status (<code>Open</code> / <code>Closed</code> / <code>Halted</code>) via the <a href="https://harmonicagent.solutions/api/keeper/session?tokens=NVDA,TSLA,AAPL" target="_blank" rel="noreferrer">Harmonic Agent Session Oracle ↗</a>.
                 </p>
               </div>
               <div className={d.docCard}>

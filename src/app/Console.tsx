@@ -33,6 +33,8 @@ export function MarketList() {
 const EXPLORER_TX = "https://robinhoodchain.blockscout.com/tx/";
 
 const verifiedProofs = [
+  { k: "M1·TIMELOCK",b: "125,649,037", h: "0x61b9…57b7", full: "0x61b98326119ff14ef44e12af7ff47571c073f3e1fb55963264e7c103a01857b7", amt: "ORACLE → 48H TIMELOCK", tag: "TX ↗" },
+  { k: "L2·WETH·90K",b: "125,648,921", h: "0xc24e…b7ee", full: "0xc24e942895d3afa8afe86549a1cf170937080032a9195b0299f73e2cd8f1b7ee", amt: "WETH 90,000S HEARTBEAT", tag: "TX ↗" },
   { k: "SUPPLY·POOL",b: "125,097,052", h: "0x970c…a046", full: "0x970c967609fa3983467ebd3e781126dee2dadfa380151f266d219227a931a046", amt: "0.13 USDG → WETH", tag: "TX ↗" },
   { k: "SUPPLY·POOL",b: "124,805,845", h: "0xcf2e…5c85", full: "0xcf2e76b91b2d4cc024616ce3accaecba8743ccc4ef022aff40c9639ec4e25c85", amt: "0.25 USDG → WETH", tag: "TX ↗" },
   { k: "PAYOUT",     b: "124,802,422", h: "0x7c8e…9a99", full: "0x7c8e7d1659ad551de05b57b19abedb85b8aa367b237dfb0085fc61b0fc379a99", amt: "0.15 USDG → POL", tag: "1CLICK ↗" },

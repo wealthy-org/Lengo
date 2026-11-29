@@ -55,7 +55,7 @@ export const MAINNET_MARKETS: MarketSpec[] = [
     maxLtv: 0.60,
     liqThreshold: 0.75,
     apr: 0.08,
-    maxOracleAge: 7200,
+    maxOracleAge: 90000,
     fallbackPrice: 1690,
   },
   {
@@ -127,7 +127,7 @@ export const MAINNET_MARKETS: MarketSpec[] = [
     maxLtv: 0.80,
     liqThreshold: 0.88,
     apr: 0.065,
-    maxOracleAge: 7200,
+    maxOracleAge: 90000,
     fallbackPrice: 1.0,
   },
   {
