@@ -99,7 +99,7 @@ export default function PositionsPage() {
           </b>
           <small>
             <a href="https://robinhoodchain.blockscout.com/token/0xc256e0fb1f93164b8e499746bba593a8e40a7eef" target="_blank" rel="noreferrer">
-              ≥10k LENGO · 0% 1Click fee ↗
+              ≥250k LENGO · 0% 1Click fee ↗
             </a>
           </small>
         </div>

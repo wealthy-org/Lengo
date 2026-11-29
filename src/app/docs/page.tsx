@@ -362,7 +362,7 @@ Est. Liquidation Price  = D / (collateralQuantity × liquidationThreshold)`}</pr
               </div>
               <div className={d.docCard}>
                 <div className={d.docCardHead}><b>$LENGO Fee Tier</b><em>0% Fee</em></div>
-                <p>Wallets holding ≥ 10,000 <a href={addrUrl(MAINNET_LENGO_TOKEN, "mainnet")} target="_blank" rel="noreferrer">$LENGO ↗</a> on Robinhood Chain automatically unlock the 0% 1Click App Routing Fee tier across all routes.</p>
+                <p>Wallets holding ≥ 250,000 <a href={addrUrl(MAINNET_LENGO_TOKEN, "mainnet")} target="_blank" rel="noreferrer">$LENGO ↗</a> on Robinhood Chain automatically unlock the 0% 1Click App Routing Fee tier across all routes.</p>
               </div>
             </div>
           </section>

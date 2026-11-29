@@ -12,6 +12,7 @@ const chains =
 export const wagmiConfig = createConfig({
   chains,
   connectors: [injected()],
+  multiInjectedProviderDiscovery: true,
   transports: {
     [rhTestnet.id]: fallback(rhTestnet.rpcUrls.default.http.map((u) => http(u))),
     [rhMainnet.id]: fallback(rhMainnet.rpcUrls.default.http.map((u) => http(u))),

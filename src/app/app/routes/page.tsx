@@ -1076,7 +1076,7 @@ function RoutesInner() {
               <div>
                 <span>$LENGO Fee Tier</span>
                 <b className={lengo.hasLengoTier ? s.ok : ""}>
-                  {lengo.hasLengoTier ? "0.00% (Holder Tier)" : "0.00% Beta (≥10k LENGO)"}
+                  {lengo.hasLengoTier ? "0.00% (Holder Tier)" : "0.00% Beta (≥250k LENGO)"}
                 </b>
                 <small>
                   <a href="https://robinhoodchain.blockscout.com/token/0xc256e0fb1f93164b8e499746bba593a8e40a7eef" target="_blank" rel="noreferrer">

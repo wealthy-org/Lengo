@@ -29,3 +29,45 @@
 @media (max-width:1100px){.chain span:not(.chainIco){display:none}}
 @media (max-width:900px){.top{grid-template-columns:1fr auto;height:auto}.nav{grid-column:1/-1;grid-row:2;justify-content:flex-start;overflow-x:auto;border-top:1px solid var(--line)}.nav a{padding:12px 14px}.right{border-left:0;padding:10px 12px}.brand{border-right:0;padding:14px 16px}.content{padding:16px}}
 .wrong{color:var(--amber)!important;border-color:rgba(242,193,78,.45)!important}
+
+/* Wallet Connect Modal (EIP-6963 Multi-Wallet + Bitget Wallet Top-3 & Download) */
+.wOverlay{position:fixed;inset:0;z-index:80;background:rgba(5,9,7,.78);backdrop-filter:blur(8px);display:grid;place-items:center;padding:16px;animation:wFade .16s ease-out}
+@keyframes wFade{from{opacity:0;transform:scale(.98)}to{opacity:1;transform:scale(1)}}
+.wModal{width:100%;max-width:480px;background:var(--bg2);border:1px solid var(--line2);box-shadow:0 28px 72px rgba(0,0,0,.72);display:flex;flex-direction:column;overflow:hidden;max-height:calc(100vh - 36px)}
+.wHead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:18px 20px 14px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.015)}
+.wHead span{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--lime)}
+.wHead span i{width:6px;height:6px;border-radius:50%;background:var(--lime);display:inline-block}
+.wHead h3{font-family:var(--mono);font-size:18px;font-weight:500;margin:5px 0 3px;color:var(--tx)}
+.wHead p{font-size:12px;color:var(--tx3);margin:0;line-height:1.4}
+.wClose{width:30px;height:30px;border:1px solid var(--line2);background:var(--panel);color:var(--tx2);font-family:var(--mono);font-size:15px;display:grid;place-items:center;cursor:pointer;transition:.15s;flex-shrink:0}
+.wClose:hover{border-color:var(--tx3);color:var(--tx)}
+.wActiveBar{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 20px;border-bottom:1px solid var(--line);background:rgba(201,242,122,.05);font-family:var(--mono);font-size:11px;color:var(--tx2)}
+.wActiveBar b{color:var(--lime);font-weight:500}
+.wDiscBtn{padding:4px 10px;border:1px solid rgba(255,107,107,.4);background:rgba(255,107,107,.06);color:var(--red);font-family:var(--mono);font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;transition:.15s}
+.wDiscBtn:hover{border-color:var(--red);background:rgba(255,107,107,.14)}
+.wList{display:flex;flex-direction:column;padding:12px 16px 14px;gap:7px;overflow-y:auto}
+.wSectionRow{display:flex;justify-content:space-between;align-items:center;padding:3px 4px 2px;font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--tx3)}
+.wSectionRow em{font-style:normal;color:var(--mint);font-size:9px}
+.wCard{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--line2);background:var(--bg);cursor:pointer;transition:border-color .16s,background .16s,transform .12s}
+.wCard:hover{border-color:rgba(201,242,122,.45);background:var(--panel);transform:translateX(2px)}
+.wCardFeatured{border-color:rgba(0,229,255,.32);background:linear-gradient(90deg,rgba(0,229,255,.045),rgba(0,229,255,.01))}
+.wCardFeatured:hover{border-color:rgba(0,229,255,.65);background:linear-gradient(90deg,rgba(0,229,255,.08),rgba(0,229,255,.02))}
+.wCardInstalled{border-color:rgba(127,224,180,.3)}
+.wInfo{display:flex;align-items:center;gap:12px;min-width:0;flex:1}
+.wText{min-width:0;flex:1}
+.wTitleRow{display:flex;align-items:center;gap:7px}
+.wTitleRow b{font-family:var(--mono);font-size:13px;font-weight:500;color:var(--tx);white-space:nowrap}
+.wBadgeRec{font-family:var(--mono);font-size:8.5px;letter-spacing:.08em;text-transform:uppercase;padding:1.5px 6px;border:1px solid rgba(0,229,255,.4);background:rgba(0,229,255,.08);color:#2ee8ff;white-space:nowrap}
+.wBadgeTop{font-family:var(--mono);font-size:8.5px;letter-spacing:.08em;text-transform:uppercase;padding:1.5px 6px;border:1px solid rgba(201,242,122,.35);background:rgba(201,242,122,.06);color:var(--lime);white-space:nowrap}
+.wBadgeDet{display:inline-flex;align-items:center;gap:4px;font-family:var(--mono);font-size:8.5px;letter-spacing:.08em;text-transform:uppercase;padding:1.5px 6px;border:1px solid rgba(127,224,180,.4);background:rgba(127,224,180,.08);color:var(--mint);white-space:nowrap}
+.wBadgeDet i{width:4.5px;height:4.5px;border-radius:50%;background:var(--mint);display:inline-block}
+.wText small{display:block;font-size:11.5px;color:var(--tx3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wActions{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.wConnectBtn{padding:6px 10px;border:1px solid rgba(201,242,122,.42);background:rgba(201,242,122,.08);color:var(--lime);font-family:var(--mono);font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;cursor:pointer;transition:.15s;white-space:nowrap}
+.wCard:hover .wConnectBtn{background:var(--lime);color:var(--bg)}
+.wConnectBtn:disabled{opacity:.5;cursor:wait}
+.wDlLink{padding:6px 9px;border:1px solid var(--line2);background:var(--panel);color:var(--tx2);font-family:var(--mono);font-size:9px;letter-spacing:.07em;text-transform:uppercase;text-decoration:none;transition:.15s;white-space:nowrap}
+.wDlLink:hover{border-color:#2ee8ff;color:#2ee8ff}
+.wFoot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:11px 20px;border-top:1px solid var(--line);font-family:var(--mono);font-size:10px;color:var(--tx3);background:rgba(255,255,255,.012)}
+.wFoot a{color:var(--lime);text-decoration:none}
+.wFoot a:hover{text-decoration:underline}

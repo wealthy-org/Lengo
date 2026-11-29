@@ -19,7 +19,7 @@ const disclosure: [string, string, "live" | "preview" | "muted", string][] = [
   ["Supply & borrow", "Public USDG lending · 8.0% fixed borrow APR", "live", "Dynamic utilization interest curve"],
   ["Price oracle", "Chainlink ETH/BTC/RWA feeds · Ownable2Step adapter", "live", "48h Timelock + multisig oracle ownership"],
   ["Cross-chain flows", "1Click Collateral, 14+ chain Payout & Any-Chain Repay", "live", "Single-signature atomic intent wrapper"],
-  ["$LENGO utility token", "0xc256…7eef on RH 4663 · 0% 1Click routing fee tier (≥10k LENGO)", "live", "Staked LENGO borrow APR rebate & risk-param governance"],
+  ["$LENGO utility token", "0xc256…7eef on RH 4663 · 0% 1Click routing fee tier (≥250k LENGO)", "live", "Staked LENGO borrow APR rebate & risk-param governance"],
   ["Native BTC & ZEC", "In research — not accepted on Mainnet yet", "muted", "Origin-chain lock, proof & redemption"],
   ["Safety rails", "25 WETH beta cap · non-custodial exit always open", "live", "Timelock guardian multisig"],
 ];
@@ -95,7 +95,7 @@ export default function Landing() {
       </section>
 
       <section id="twosides" className={s.section}>
-        <Head n="00" label="Cross-chain architecture" a="Two sides of lending." b="Collateral origin meets liquidity destination." aside="All 7 isolated Crypto & RWA Stock markets (WETH, cbBTC, WBTC, USDe, NVDA, TSLA, AAPL) are deployed and live on Robinhood Chain Mainnet (4663), with NEAR Intents 1Click routing cross-chain collateral, 14+ chain stablecoin payouts, and any-chain debt repayment. Holding ≥10,000 $LENGO (0xc256…7eef) unlocks 0% app routing fees." />
+        <Head n="00" label="Cross-chain architecture" a="Two sides of lending." b="Collateral origin meets liquidity destination." aside="All 7 isolated Crypto & RWA Stock markets (WETH, cbBTC, WBTC, USDe, NVDA, TSLA, AAPL) are deployed and live on Robinhood Chain Mainnet (4663), with NEAR Intents 1Click routing cross-chain collateral, 14+ chain stablecoin payouts, and any-chain debt repayment. Holding ≥250,000 $LENGO (0xc256…7eef) unlocks 0% app routing fees." />
         <div className={s.split} data-stagger>
           <div className={`${s.side} bevel`}>
             <span className={s.k}>Side A · collateral &amp; RWA markets</span>
