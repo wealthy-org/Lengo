@@ -396,13 +396,13 @@ Est. Liquidation Price  = D / (collateralQuantity × liquidationThreshold)`}</pr
                 </p>
               </div>
               <div className={d.docCard}>
-                <div className={d.docCardHead}><b>Oracle &amp; Guardian Ownership (M-1 Fixed ✅)</b><em>48h Timelock</em></div>
+                <div className={d.docCardHead}><b>Oracle &amp; Guardian Ownership</b><em>M-1 Resolved · 48h Timelock</em></div>
                 <p>
                   Each <code>LengoMarket</code> references <code>ChainlinkOracle</code> (<a href={addrUrl(DEPLOYMENTS.mainnet.oracle ?? "0xAc892397986B84ff42894739F05fE884D1D4c6da", "mainnet")} target="_blank" rel="noreferrer">0xAc89…c6da ↗</a>), which inherits <code>Ownable2Step</code>. Following HEY Research Lab&apos;s M-1 recommendation, <code>ChainlinkOracle</code> ownership has been transferred onchain (<a href="https://robinhoodchain.blockscout.com/tx/0x61b98326119ff14ef44e12af7ff47571c073f3e1fb55963264e7c103a01857b7" target="_blank" rel="noreferrer">tx 0x61b9…57b7 ↗</a>) to an OpenZeppelin <code>TimelockController</code> (<a href="https://robinhoodchain.blockscout.com/address/0x5C0B61b5419edF0b79E35B4A6D8ADbBfab20493A" target="_blank" rel="noreferrer">0x5C0B…493A ↗</a>) enforcing a <b>48-hour (172,800 s) minimum delay</b> on any future <code>setFeed</code> or <code>setFixedPeg</code> change.
                 </p>
               </div>
               <div className={d.docCard}>
-                <div className={d.docCardHead}><b>Feed Heartbeats &amp; Sessions (L-2 Fixed ✅)</b><em>Chainlink + Harmonic</em></div>
+                <div className={d.docCardHead}><b>Feed Heartbeats &amp; Market Sessions</b><em>L-2 Resolved · 90,000s</em></div>
                 <p>
                   <code>borrow</code>, <code>liquidate</code>, and leveraged <code>withdrawCollateral</code> require a fresh price reading. Following HEY Research Lab&apos;s L-2 recommendation, <code>WETH</code> and <code>USDe</code> <code>maxStaleness</code> in <code>ChainlinkOracle</code> have been aligned onchain to <b>90,000 s (25h)</b> (<a href="https://robinhoodchain.blockscout.com/tx/0xc24e942895d3afa8afe86549a1cf170937080032a9195b0299f73e2cd8f1b7ee" target="_blank" rel="noreferrer">tx 0xc24e…b7ee ↗</a> &amp; <a href="https://robinhoodchain.blockscout.com/tx/0xd5bda680d35dbb2e91978ea75f36f8c5d26a927bea470f272e78005fb73d9d25" target="_blank" rel="noreferrer">tx 0xd5bd…9d25 ↗</a>) to match Chainlink&apos;s 24h heartbeat. Lengo also integrates live stock session status (<code>Open</code> / <code>Closed</code> / <code>Halted</code>) via the <a href="https://harmonicagent.solutions/api/keeper/session?tokens=NVDA,TSLA,AAPL" target="_blank" rel="noreferrer">Harmonic Agent Session Oracle ↗</a>.
                 </p>
