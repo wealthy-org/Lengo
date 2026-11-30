@@ -1107,6 +1107,17 @@ function RoutesInner() {
               <div className={r.proofList}>
                 {[
                   {
+                    tag: "RWA Borrow",
+                    flow: "0.0036 NVDA → 0.20 USDG",
+                    sub: "Stock Loan",
+                    status: "CONFIRMED",
+                    links: [
+                      { k: "Lock", label: "0x894b…8650", url: "https://robinhoodchain.blockscout.com/tx/0x894bd618a70c268ee8c81040eb93e75c6a933dec3ce19e366cc0a0df22868650" },
+                      { k: "Borrow", label: "0x25e8…18f3", url: "https://robinhoodchain.blockscout.com/tx/0x25e833ef9a3f0023e482083921945fce3574341ec44670a5e3f9b1e07eed18f3" },
+                      { k: "Repay", label: "0xe71b…f818", url: "https://robinhoodchain.blockscout.com/tx/0xe71b7451aa3cee684137e96355a17f568e96cce24014c05d120ba0c18ae3f818" },
+                    ],
+                  },
+                  {
                     tag: "Payout · SOL",
                     flow: "1.00 USDG → 0.8063 USDC",
                     sub: "Solana",

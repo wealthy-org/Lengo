@@ -314,7 +314,19 @@ Est. Liquidation Price  = D / (collateralQuantity × liquidationThreshold)`}</pr
                 </div>
                 <div className={d.proofItem}>
                   <span>Seed RWA · NVDA/USDG</span>
-                  <b><a href="https://robinhoodchain.blockscout.com/tx/0xef3a519afa18f8c11b68ff13348a11bbbffe3dd2255f83cdaa96d6befed58cfe" target="_blank" rel="noreferrer">0xef3a51…8cfe ↗</a></b>
+                  <b><a href="https://robinhoodchain.blockscout.com/tx/0x7b06c10988cac806a4ef2834f8fcd5dba28f67cfd61796f93b006ab6f3ab89f6" target="_blank" rel="noreferrer">0x7b06c1…89f6 ↗</a></b>
+                </div>
+                <div className={d.proofItem}>
+                  <span>RWA Deposit · 0.0036 NVDA</span>
+                  <b><a href="https://robinhoodchain.blockscout.com/tx/0x894bd618a70c268ee8c81040eb93e75c6a933dec3ce19e366cc0a0df22868650" target="_blank" rel="noreferrer">0x894bd6…8650 ↗</a></b>
+                </div>
+                <div className={d.proofItem}>
+                  <span>First Stock Borrow · 0.20 USDG</span>
+                  <b><a href="https://robinhoodchain.blockscout.com/tx/0x25e833ef9a3f0023e482083921945fce3574341ec44670a5e3f9b1e07eed18f3" target="_blank" rel="noreferrer">0x25e833…18f3 ↗</a></b>
+                </div>
+                <div className={d.proofItem}>
+                  <span>Stock Debt Full Repay · NVDA</span>
+                  <b><a href="https://robinhoodchain.blockscout.com/tx/0xe71b7451aa3cee684137e96355a17f568e96cce24014c05d120ba0c18ae3f818" target="_blank" rel="noreferrer">0xe71b74…f818 ↗</a></b>
                 </div>
                 <div className={d.proofItem}>
                   <span>Seed RWA · TSLA/USDG</span>

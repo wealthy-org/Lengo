@@ -33,6 +33,8 @@ export function MarketList() {
 const EXPLORER_TX = "https://robinhoodchain.blockscout.com/tx/";
 
 const verifiedProofs = [
+  { k: "RWA·BORROW", b: "126,708,484", h: "0x25e8…18f3", full: "0x25e833ef9a3f0023e482083921945fce3574341ec44670a5e3f9b1e07eed18f3", amt: "0.20 USDG ← NVDA", tag: "TX ↗" },
+  { k: "RWA·DEPOSIT",b: "126,708,126", h: "0x894b…8650", full: "0x894bd618a70c268ee8c81040eb93e75c6a933dec3ce19e366cc0a0df22868650", amt: "0.0036 NVDA LOCK", tag: "TX ↗" },
   { k: "M1·TIMELOCK",b: "125,649,037", h: "0x61b9…57b7", full: "0x61b98326119ff14ef44e12af7ff47571c073f3e1fb55963264e7c103a01857b7", amt: "ORACLE → 48H TIMELOCK", tag: "TX ↗" },
   { k: "L2·WETH·90K",b: "125,648,921", h: "0xc24e…b7ee", full: "0xc24e942895d3afa8afe86549a1cf170937080032a9195b0299f73e2cd8f1b7ee", amt: "WETH 90,000S HEARTBEAT", tag: "TX ↗" },
   { k: "SUPPLY·POOL",b: "125,097,052", h: "0x970c…a046", full: "0x970c967609fa3983467ebd3e781126dee2dadfa380151f266d219227a931a046", amt: "0.13 USDG → WETH", tag: "TX ↗" },
