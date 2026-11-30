@@ -1,0 +1,71 @@
+# Lengo — Mainnet Smart Contract Audit Scope (Robinhood Chain 4663)
+
+**Protocol:** Lengo (`https://www.lengoapp.tech`)  
+**Target Network:** Robinhood Chain Mainnet (`Chain ID: 4663`, Arbitrum Orbit L2)  
+**Compiler:** Solidity `0.8.24` (Optimizer `200` runs)  
+**Dependencies:** OpenZeppelin Contracts `v5.1.0` (`Ownable2Step`, `SafeERC20`, `ReentrancyGuard`, `TimelockController`)
+
+---
+
+## 1. In-Scope Production Contracts (3 Files · 427 Raw Lines / ~295 nSLOC)
+
+Only the following **3 Solidity files** in `contracts/src/` are deployed and used on Robinhood Chain Mainnet (`4663`):
+
+| File | Raw Lines | Est. nSLOC | Description |
+|---|---:|---:|---|
+| [`contracts/src/LengoMarket.sol`](src/LengoMarket.sol) | `326` | `~225` | Single-collateral isolated lending market (RAY per-second borrow index, virtual share offset against inflation/donation attacks, keeperless Chainlink staleness guard, non-custodial pause where `repay`, debt-free `withdrawCollateral`, `withdrawSupply`, and `liquidate` never pause). |
+| [`contracts/src/ChainlinkOracle.sol`](src/ChainlinkOracle.sol) | `95` | `~65` | Keeperless Chainlink `AggregatorV3Interface` adapter with per-feed heartbeat enforcement (`90,000s` for 24h heartbeat feeds) and canonical `$1.00` fixed peg (`1e8`) for the `USDG` debt asset. Owned by a 48-hour OpenZeppelin `TimelockController`. |
+| [`contracts/src/IPriceOracle.sol`](src/IPriceOracle.sol) | `6` | `~5` | Minimal price oracle interface (`getPrice(address) returns (uint256 price, uint256 updatedAt)`). |
+| **Total In-Scope** | **427** | **~295** | **3 immutable production files** |
+
+---
+
+## 2. Out-of-Scope Files (Testnet-Only & Standard OpenZeppelin)
+
+The following files in `contracts/src/` are **Testnet (`46630`) mocks only** and are **NOT** part of Mainnet production:
+- `contracts/src/DemoOracle.sol` (`26` lines — Testnet 46630 demo oracle)
+- `contracts/src/PriceOracle.sol` (`80` lines — Testnet 46630 push oracle)
+- `contracts/src/TestToken.sol` (`33` lines — Testnet 46630 faucet ERC-20)
+- `@openzeppelin/contracts/governance/TimelockController.sol` (Unmodified OpenZeppelin v5.1.0 `TimelockController` deployed at `0x5C0B61b5419edF0b79E35B4A6D8ADbBfab20493A`)
+
+---
+
+## 3. Live Mainnet Deployment Addresses (Robinhood Chain `4663`)
+
+All contracts are verified (`exact_match`) on Sourcify and Robinhood Chain Blockscout:
+
+| Contract | Address | Parameters |
+|---|---|---|
+| `ChainlinkOracle` | [`0xAc892397986B84ff42894739F05fE884D1D4c6da`](https://robinhoodchain.blockscout.com/address/0xAc892397986B84ff42894739F05fE884D1D4c6da) | Owned by 48h `TimelockController` (`0x5C0B…493A`) |
+| `TimelockController` (48h) | [`0x5C0B61b5419edF0b79E35B4A6D8ADbBfab20493A`](https://robinhoodchain.blockscout.com/address/0x5C0B61b5419edF0b79E35B4A6D8ADbBfab20493A) | `minDelay = 172,800s` (48h) · 2-signer proposers/executors |
+| `LengoMarket (WETH / USDG)` | [`0x8f1CDFEa078D84d0a2f974c658f71CF4B54c5900`](https://robinhoodchain.blockscout.com/address/0x8f1CDFEa078D84d0a2f974c658f71CF4B54c5900) | 60% Max LTV · 75% LT · 8.0% APR · Cap 25 WETH / 50k USDG |
+| `LengoMarket (cbBTC / USDG)` | [`0x75ae697448233142Ca295262b25B55e65856352E`](https://robinhoodchain.blockscout.com/address/0x75ae697448233142Ca295262b25B55e65856352E) | 65% Max LTV · 78% LT · 7.5% APR · Cap 1 cbBTC / 50k USDG |
+| `LengoMarket (WBTC / USDG)` | [`0xC11B5cEd0A906aF856937ea64aBEeEfF04ACfAd3`](https://robinhoodchain.blockscout.com/address/0xC11B5cEd0A906aF856937ea64aBEeEfF04ACfAd3) | 65% Max LTV · 78% LT · 7.5% APR · Cap 1 WBTC / 50k USDG |
+| `LengoMarket (USDe / USDG)` | [`0x781435104117c5583c6D175784007Ca171d47f30`](https://robinhoodchain.blockscout.com/address/0x781435104117c5583c6D175784007Ca171d47f30) | 80% Max LTV · 88% LT · 6.5% APR · Cap 50k USDe / 50k USDG |
+| `LengoMarket (NVDA / USDG)` | [`0x7D81A78F6a52264E0064764b2b1250385E5e193A`](https://robinhoodchain.blockscout.com/address/0x7D81A78F6a52264E0064764b2b1250385E5e193A) | 50% Max LTV · 65% LT · 9.0% APR · Cap 300 NVDA / 50k USDG |
+| `LengoMarket (TSLA / USDG)` | [`0xa4CaCae0e5221d6B5a2B1630f7F6f36e6b9eF99a`](https://robinhoodchain.blockscout.com/address/0xa4CaCae0e5221d6B5a2B1630f7F6f36e6b9eF99a) | 50% Max LTV · 65% LT · 9.0% APR · Cap 150 TSLA / 50k USDG |
+| `LengoMarket (AAPL / USDG)` | [`0xDF97819e82A634ff82689c282067b74D574467A3`](https://robinhoodchain.blockscout.com/address/0xDF97819e82A634ff82689c282067b74D574467A3) | 55% Max LTV · 70% LT · 8.5% APR · Cap 150 AAPL / 50k USDG |
+
+---
+
+## 4. Prior Security Review & Completed Onchain Remediations
+
+An independent preliminary review by **HEY Research Lab** reported **0 Critical** and **0 High** findings:
+- **M-1 (Resolved Onchain):** `ChainlinkOracle` ownership was transferred via `Ownable2Step` to the 48-hour `TimelockController` (`0x5C0B61b5419edF0b79E35B4A6D8ADbBfab20493A`) at block `125,649,037` ([tx `0x61b98326…57b7`](https://robinhoodchain.blockscout.com/tx/0x61b98326119ff14ef44e12af7ff47571c073f3e1fb55963264e7c103a01857b7)).
+- **L-2 (Resolved Onchain):** `WETH` and `USDe` `maxStaleness` in `ChainlinkOracle` were aligned to `90,000s` (25 hours, matching Chainlink's 24h heartbeat) at blocks `125,648,921` & `125,648,954` ([tx `0xc24e9428…b7ee`](https://robinhoodchain.blockscout.com/tx/0xc24e942895d3afa8afe86549a1cf170937080032a9195b0299f73e2cd8f1b7ee) & [tx `0xd5bda680…9d25`](https://robinhoodchain.blockscout.com/tx/0xd5bda680d35dbb2e91978ea75f36f8c5d26a927bea470f272e78005fb73d9d25)).
+- **L-1 & Informational Disclosures:** Documented in `/docs#limits` (`https://www.lengoapp.tech/docs#limits`), including the v1.0 dust-collateral bad-debt write-off edge case (`collateral == 0` check when `< ~1.2e7 wei` dust remains) and ERC-8056 stock-token `uiMultiplier()` architecture.
+
+---
+
+## 5. Running the Foundry Test Suite (`623` Lines of Unit, Edge, Fuzz & Invariant Tests)
+
+```bash
+cd contracts
+forge test -vvv
+```
+
+Test files in `contracts/test/`:
+- `LengoMainnet.t.sol` (`243` lines — ChainlinkOracle heartbeat, peg, decimals, and Mainnet market lifecycle tests)
+- `LengoMarket.t.sol` (`139` lines — Core supply, borrow, interest accrual, repay, withdraw, and liquidation tests)
+- `LengoMarket.edge.t.sol` (`110` lines — Pause guarantees, cap enforcement, stale oracle guards, and rounding boundaries)
+- `LengoMarket.invariant.t.sol` (`131` lines — 128,000-call stateful invariant suite verifying collateral segregation and solvency)
