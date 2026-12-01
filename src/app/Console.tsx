@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { TokenIcon } from "./TokenIcon";
 import { useEffect, useState } from "react";
 import s from "./console.module.css";
@@ -17,15 +18,17 @@ const assets = [
 export function MarketList() {
   return (
     <div className={`${s.panel} bevel`}>
-      <div className={s.head}><span>COLLATERAL &amp; ROUTES</span><span>7 MARKETS SEEDED · LIVE</span></div>
-      {assets.map((a) => (
-        <div key={a.name} className={s.asset}>
-          <TokenIcon sym={a.sym} size={24} />
-          <div><b>{a.name}</b><small>{a.note}</small></div>
-          <em className={a.st === "ACTIVE" || a.st === "LIVE" ? s.on : ""}>{a.st}</em>
-        </div>
-      ))}
-      <div className={s.foot}><span className="dot" /> CHAINLINK · 7200S HEARTBEAT</div>
+      <div className={s.head}><span>COLLATERAL &amp; ROUTES</span><span>7 MARKETS · LIVE</span></div>
+      <div className={s.scroll} data-lenis-prevent>
+        {assets.map((a) => (
+          <div key={a.name} className={s.asset}>
+            <TokenIcon sym={a.sym} size={24} />
+            <div><b>{a.name}</b><small>{a.note}</small></div>
+            <em className={a.st === "ACTIVE" || a.st === "LIVE" ? s.on : ""}>{a.st}</em>
+          </div>
+        ))}
+      </div>
+      <div className={s.foot}><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><span className="dot" /> CHAINLINK · 48H TIMELOCK</span></div>
     </div>
   );
 }
@@ -72,21 +75,26 @@ export function EventStream() {
   return (
     <div className={`${s.panel} bevel`}>
       <div className={s.head}><span>ONCHAIN PROOFS</span><span className={s.on}>● MAINNET BETA</span></div>
-      {verifiedProofs.map((e, i) => (
-        <a
-          key={e.full}
-          href={`${EXPLORER_TX}${e.full}`}
-          target="_blank"
-          rel="noreferrer"
-          className={`${s.ev} ${i === hot ? s.evHot : ""}`}
-          title={`Verify ${e.k} (${e.h}) on Blockscout`}
-        >
-          <span className={s.blk}>{e.b}</span>
-          <div><b>{e.k}</b><small>{e.h} · {e.amt}</small></div>
-          <em className={i === hot ? s.on : ""}>{e.tag}</em>
-        </a>
-      ))}
-      <div className={s.foot}>CHAIN 4663 · VERIFIED BLOCKSCOUT</div>
+      <div className={s.scroll} data-lenis-prevent>
+        {verifiedProofs.map((e, i) => (
+          <a
+            key={e.full}
+            href={`${EXPLORER_TX}${e.full}`}
+            target="_blank"
+            rel="noreferrer"
+            className={`${s.ev} ${i === hot ? s.evHot : ""}`}
+            title={`Verify ${e.k} (${e.h}) on Blockscout`}
+          >
+            <span className={s.blk}>{e.b}</span>
+            <div><b>{e.k}</b><small>{e.h} · {e.amt}</small></div>
+            <em className={i === hot ? s.on : ""}>{e.tag}</em>
+          </a>
+        ))}
+      </div>
+      <Link href="/receipts" className={s.foot}>
+        <span>CHAIN 4663 · BLOCKSCOUT</span>
+        <span className={s.on}>ALL RECEIPTS →</span>
+      </Link>
     </div>
   );
 }
