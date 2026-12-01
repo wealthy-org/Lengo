@@ -224,7 +224,10 @@ Est. Liquidation Price  = D / (collateralQuantity × liquidationThreshold)`}</pr
               ))}
             </div>
 
-            <div className={d.subHead}>Verified Mainnet Transaction Proofs (Robinhood Chain 4663, Solana &amp; Base)</div>
+            <div className={d.subHead} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+              <span>Verified Mainnet Transaction Proofs (Robinhood Chain 4663 &amp; 5 Payout Chains)</span>
+              <a href="/receipts" style={{ fontSize: 10.5 }}>Open Full Public Receipts Ledger (/receipts) →</a>
+            </div>
             <div className={d.proofCols}>
               {/* Column 1: Core Lending & Cross-Chain Repay */}
               <div className={d.proofCard}>

@@ -3,13 +3,13 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Pair, TokenIcon } from "../../TokenIcon";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { formatUnits, type Address, type Chain } from "viem";
+import { formatUnits, parseEther, parseAbi, type Address, type Chain } from "viem";
 import { arbitrum, avalanche, base, bsc, mainnet, optimism, polygon } from "viem/chains";
-import { useAccount, useReadContracts, useSendTransaction, useSwitchChain, useWriteContract } from "wagmi";
+import { useAccount, useBalance, usePublicClient, useReadContracts, useSendTransaction, useSwitchChain, useWriteContract } from "wagmi";
 import s from "../trade.module.css";
 import r from "./routes.module.css";
 import { tokenAbi } from "@/lib/abi";
-import { DEPLOYMENTS, rhMainnet, txUrl } from "@/lib/chain";
+import { DEPLOYMENTS, MAINNET_WETH, rhMainnet, txUrl } from "@/lib/chain";
 import { MAINNET_MARKETS } from "@/lib/markets";
 import { useLengo, useLengoTx } from "@/lib/useLengo";
 import { ensureWalletChain } from "@/lib/walletChain";
@@ -105,18 +105,18 @@ const PRESETS: PresetKind[] = [
     id: "collateral",
     tag: "CROSS-CHAIN COLLATERAL INFLOW",
     label: "Cross-chain collateral",
-    sub: "Any chain → ETH / WETH → LengoMarket",
+    sub: "Any chain → RHC ETH → WETH Collateral",
     originChains: ["Solana", "Base", "Arbitrum", "Ethereum", "Optimism", "Polygon", "BNB Chain", "Avalanche", "Bitcoin"],
-    originAssets: ["SOL", "USDC", "USDT", "ETH", "BTC"],
+    originAssets: ["SOL", "ETH", "USDC", "USDT", "BTC"],
     destChains: ["Robinhood (hood)"],
-    destAssets: ["ETH", "WETH", "USDe"],
+    destAssets: ["ETH"],
     defaultFromChain: "Solana",
     defaultFromAsset: "SOL",
     defaultToChain: "Robinhood (hood)",
     defaultToAsset: "ETH",
-    defaultAmt: "0.03",
-    note: "Route assets from an external network (e.g. SOL on Solana or USDC on Base) via NEAR Intents 1Click into ETH/WETH on Robinhood Chain, then deposit directly into LengoMarket collateral.",
-    steps: ["Select origin network & token", "Route into ETH / WETH on RHC", "Deposit WETH collateral in LengoMarket", "Borrow USDG against locked collateral"],
+    defaultAmt: "0.01",
+    note: "Route ETH, SOL, BTC, or stablecoins from any external chain via NEAR Intents 1Click into ETH on Robinhood Chain (~25s, no manual bridge), then wrap into WETH, lock collateral, and borrow USDG in one flow.",
+    steps: ["Pick external chain & asset", "1Click settles ETH to your RHC wallet", "Wrap ETH → WETH & lock in LengoMarket", "Borrow USDG on Robinhood Chain"],
   },
   {
     id: "repay",
@@ -263,9 +263,11 @@ function RoutesInner() {
   const [lengoTxHashes, setLengoTxHashes] = useState<{ label: string; hash: string }[]>([]);
   const [supplyPoolId, setSupplyPoolId] = useState<string>(MAINNET_MARKETS[0].id);
   const [sending, setSending] = useState(false);
+  const [wrapping, setWrapping] = useState(false);
   const [copiedDep, setCopiedDep] = useState(false);
   const [now, setNow] = useState(Date.now());
   const reqId = useRef(0);
+  const rhPubClient = usePublicClient({ chainId: rhMainnet.id });
 
   // Target LengoMarket for Cross-chain Collateral, Cross-chain Repay & Cross-chain Supply
   const targetMarketSpec = useMemo(() => {
@@ -290,10 +292,19 @@ function RoutesInner() {
       setLengoTxHashes((prev) =>
         prev.some((x) => x.hash === doneStep.hash)
           ? prev
-          : [...prev, { label: preset.id === "collateral" ? `LengoMarket Deposit (${targetMarketSpec.collSymbol})` : "LengoMarket Tx", hash: doneStep.hash! }]
+          : [
+              ...prev,
+              {
+                label:
+                  preset.id === "collateral"
+                    ? `LengoMarket (${targetMarketSpec.pair})`
+                    : "LengoMarket Tx",
+                hash: doneStep.hash!,
+              },
+            ]
       );
     }
-  }, [lengoTx.steps, preset.id, targetMarketSpec.collSymbol]);
+  }, [lengoTx.steps, preset.id, targetMarketSpec.pair]);
 
   const resetQuoteOnly = () => {
     setQ((prev) => (prev?.depositAddress ? null : prev));
@@ -449,6 +460,7 @@ function RoutesInner() {
           if (j.status === "SUCCESS" || j.status === "REFUNDED" || j.status === "FAILED") {
             stop = true;
             lengo.refetch();
+            rhEthBalQuery.refetch();
           }
         }
       } catch {
@@ -481,11 +493,30 @@ function RoutesInner() {
         ? [{ address: originErc20, abi: tokenAbi, functionName: "balanceOf", args: [address], chainId: originEvmChain.id }]
         : [],
   });
+  const evmNativeBalQuery = useBalance({
+    address,
+    chainId: originEvmChain?.id,
+    query: { enabled: !!address && !!originEvmChain && !originErc20 },
+  });
+  const rhEthBalQuery = useBalance({
+    address,
+    chainId: rhMainnet.id,
+    query: { enabled: !!address },
+  });
+  const rhNativeEth = rhEthBalQuery.data ? Number(formatUnits(rhEthBalQuery.data.value, 18)) : 0;
+  const rhWrappableEth = Math.max(0, rhNativeEth - 0.00025); // keep 0.00025 ETH gas reserve on RHC
+
   const originDec = origin?.decimals ?? (fromAsset === "USDG" || fromAsset === "USDC" || fromAsset === "USDT" ? 6 : 18);
   const rawOriginBal = evmBalQuery.data?.[0]?.result;
-  const originBal = typeof rawOriginBal === "bigint" ? Number(formatUnits(rawOriginBal, originDec)) : null;
+  const originBal = originErc20
+    ? typeof rawOriginBal === "bigint"
+      ? Number(formatUnits(rawOriginBal, originDec))
+      : null
+    : evmNativeBalQuery.data
+      ? Number(formatUnits(evmNativeBalQuery.data.value, evmNativeBalQuery.data.decimals))
+      : null;
   const overOriginBal =
-    execMode && !!originEvmChain && !!originErc20 && isConnected && originBal !== null && (parseFloat(amt) || 0) > originBal + 1e-6;
+    execMode && !!originEvmChain && isConnected && originBal !== null && (parseFloat(amt) || 0) > originBal + 1e-6;
 
   async function requestQuote(forceLive = execMode) {
     if (!origin || !destTok) return;
@@ -643,9 +674,49 @@ function RoutesInner() {
   const rhPosDebt = lengo.data?.debt ?? 0;
   const rhCollPrice = lengo.pool?.price ?? targetMarketSpec.fallbackPrice;
   const estOutNum = Number(swapDetails?.amountOutFormatted || q?.amountOut || "0");
-  const depositReadyAmt = Math.min(rhCollWallet, estOutNum > 0 ? estOutNum : rhCollWallet);
+  const depositReadyAmt = Math.min(rhCollWallet, estOutNum > 0 && toAsset === "WETH" ? estOutNum : rhCollWallet);
+  const wrapTargetAmt = Math.min(rhWrappableEth, estOutNum > 0 && swapStatus === "SUCCESS" ? estOutNum : rhWrappableEth);
   const estNewCollUsd = (rhPosColl + (estOutNum > 0 ? estOutNum : 0)) * rhCollPrice;
   const estBorrowCapUsd = Math.max(0, estNewCollUsd * targetMarketSpec.maxLtv - rhPosDebt);
+  const activeBorrowRoomUsd = Math.max(
+    0,
+    Math.min(
+      rhPosColl * rhCollPrice * targetMarketSpec.maxLtv - rhPosDebt,
+      (lengo.pool?.supplied ?? 0) - (lengo.pool?.borrowed ?? 0)
+    )
+  );
+  const suggestedBorrowUsd = activeBorrowRoomUsd >= 0.2 ? 0.2 : Math.floor(activeBorrowRoomUsd * 0.85 * 100) / 100;
+
+  async function wrapEthForCollateral(ethAmt: number) {
+    if (!address || ethAmt <= 0) return;
+    setWrapping(true);
+    try {
+      if (chainId !== rhMainnet.id) {
+        const ok = await ensureWalletChain(rhMainnet, connector, switchChainAsync);
+        if (!ok) throw new Error("Switch wallet to Robinhood Chain (4663) to wrap ETH");
+      }
+      const cleanAmt = (Math.floor(ethAmt * 1e6) / 1e6).toFixed(6);
+      const hash = await writeContractAsync({
+        address: MAINNET_WETH,
+        abi: parseAbi(["function deposit() payable"]),
+        functionName: "deposit",
+        value: parseEther(cleanAmt),
+        chainId: rhMainnet.id,
+      });
+      toast.push({ kind: "ok", title: `Wrapping ${cleanAmt} ETH → WETH`, detail: "Confirming on Robinhood Chain…", hash });
+      if (rhPubClient) {
+        await rhPubClient.waitForTransactionReceipt({ hash });
+      }
+      setLengoTxHashes((prev) => [...prev, { label: `Wrap ${cleanAmt} ETH → WETH`, hash }]);
+      await Promise.all([lengo.refetch(), rhEthBalQuery.refetch()]);
+      toast.push({ kind: "ok", title: `Wrapped ${cleanAmt} WETH`, detail: "Ready to lock as collateral in Step 2", hash });
+    } catch (e) {
+      const m = (e as Error).message || "Wrap failed";
+      toast.push({ kind: "err", title: /rejected|denied/i.test(m) ? "Rejected in wallet" : "Wrap failed", detail: m.split("\n")[0].slice(0, 120) });
+    } finally {
+      setWrapping(false);
+    }
+  }
 
   return (
     <>
@@ -957,32 +1028,55 @@ function RoutesInner() {
               </div>
             )}
 
-            {/* Step 2 Guided Action — Lock Routed Asset as Collateral in LengoMarket */}
-            {preset.id === "collateral" && isConnected && (swapStatus === "SUCCESS" || rhCollWallet > 0) && (
+            {/* Step 2 & 3 Guided Action — Wrap Routed ETH -> WETH, Lock Collateral & Borrow USDG in LengoMarket */}
+            {preset.id === "collateral" && isConnected && (swapStatus === "SUCCESS" || rhCollWallet > 0 || rhWrappableEth > 0.0001 || rhPosColl > 0) && (
               <div className={`${s.sim} bevel`} style={{ marginTop: 12, padding: 14, border: "1px solid var(--line2)", background: "var(--bg)" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                   <div>
                     <span style={{ display: "block", fontSize: 10, letterSpacing: "0.08em", color: "var(--lime)" }}>
-                      STEP 2 · LOCK {targetMarketSpec.collSymbol} COLLATERAL IN LENGOMARKET (ROBINHOOD CHAIN 4663)
+                      STEP 2 &amp; 3 · CREDIT {targetMarketSpec.collSymbol} COLLATERAL &amp; BORROW USDG ON LENGOMARKET (RH 4663)
                     </span>
                     <small style={{ fontFamily: "var(--mono)", fontSize: 11.5, color: "var(--tx2)" }}>
-                      RH Wallet balance: <b>{rhCollWallet.toFixed(4)} {targetMarketSpec.collSymbol}</b> · Active collateral: <b>{rhPosColl.toFixed(4)} {targetMarketSpec.collSymbol}</b>
+                      RH ETH: <b>{rhNativeEth.toFixed(4)} ETH</b> · RH WETH: <b>{rhCollWallet.toFixed(4)} WETH</b> · Locked: <b>{rhPosColl.toFixed(4)} WETH</b>
+                      {activeBorrowRoomUsd > 0 ? ` · Borrow room: $${activeBorrowRoomUsd.toFixed(2)} USDG` : ""}
                     </small>
                   </div>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      disabled={rhCollWallet <= 0 || lengoTx.busy}
-                      onClick={() => {
-                        const depAmt = String(Math.floor(depositReadyAmt * 1e6) / 1e6);
-                        if (parseFloat(depAmt) > 0) lengoTx.run("Deposit", depAmt);
-                      }}
-                    >
-                      {lengoTx.busy ? "Confirming…" : `Lock ${depositReadyAmt.toFixed(4)} ${targetMarketSpec.collSymbol} as Collateral →`}
-                    </button>
+                    {rhCollWallet <= 0.00001 && wrapTargetAmt >= 0.0001 && (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={wrapping || lengoTx.busy}
+                        onClick={() => wrapEthForCollateral(wrapTargetAmt)}
+                      >
+                        {wrapping ? "Wrapping ETH…" : `Step 2a · Wrap ${wrapTargetAmt.toFixed(4)} ETH → WETH →`}
+                      </button>
+                    )}
+                    {rhCollWallet > 0.00001 && (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={lengoTx.busy || wrapping}
+                        onClick={() => {
+                          const depAmt = String(Math.floor(depositReadyAmt * 1e6) / 1e6);
+                          if (parseFloat(depAmt) > 0) lengoTx.run("Deposit", depAmt);
+                        }}
+                      >
+                        {lengoTx.busy ? "Confirming…" : `Step 2 · Lock ${depositReadyAmt.toFixed(4)} ${targetMarketSpec.collSymbol} Collateral →`}
+                      </button>
+                    )}
+                    {rhPosColl > 0 && suggestedBorrowUsd >= 0.05 && (
+                      <button
+                        type="button"
+                        className={rhCollWallet <= 0.00001 ? "btn btn-primary" : "btn"}
+                        disabled={lengoTx.busy || wrapping}
+                        onClick={() => lengoTx.run("Borrow", suggestedBorrowUsd.toFixed(2))}
+                      >
+                        {lengoTx.busy ? "Borrowing…" : `Step 3 · Borrow ${suggestedBorrowUsd.toFixed(2)} USDG →`}
+                      </button>
+                    )}
                     <Link href={`/app?market=${targetMarketSpec.id}&act=Borrow`} className="btn">
-                      Open {targetMarketSpec.pair} Market ↗
+                      Open {targetMarketSpec.pair} ↗
                     </Link>
                   </div>
                 </div>
@@ -1097,6 +1191,9 @@ function RoutesInner() {
                   <em>5 Payout Chains · Repay · Pool Supply</em>
                 </span>
                 <span className={r.proofMeta}>
+                  <Link href="/receipts" style={{ marginRight: 12, color: "var(--lime)" }}>
+                    Full Receipts Index (/receipts) ↗
+                  </Link>
                   $LENGO Utility:{" "}
                   <a href="https://robinhoodchain.blockscout.com/token/0xc256e0fb1f93164b8e499746bba593a8e40a7eef" target="_blank" rel="noreferrer">
                     0xc256…7eef ↗

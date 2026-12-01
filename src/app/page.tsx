@@ -79,7 +79,7 @@ export default function Landing() {
             <p className={`${s.sub} bevel`}>Your assets on one chain. Your liquidity on another. Borrow against collateral across networks, settled on Robinhood Chain.</p>
             <div className={s.ctas}>
               <Link href="/app" className="btn btn-primary">Launch App →</Link>
-              <a href="https://robinhoodchain.blockscout.com/address/0x8f1CDFEa078D84d0a2f974c658f71CF4B54c5900" target="_blank" rel="noreferrer" className="btn">Mainnet Contract ↗</a>
+              <Link href="/receipts" className="btn">Onchain Receipts →</Link>
               <Link href="/app/routes" className="btn">Cross-chain Routes</Link>
             </div>
             <CopyCA address="0xc256e0fb1f93164b8e499746bba593a8e40a7eef" />

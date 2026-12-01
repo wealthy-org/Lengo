@@ -17,6 +17,7 @@ const baseNav = [
   { href: "/app/positions", label: "Positions" },
   { href: "/app/routes", label: "Routes" },
   { href: "/app/activity", label: "Activity" },
+  { href: "/receipts", label: "Receipts" },
   { href: "/faucet", label: "Faucet", testnetOnly: true },
   { href: "/docs", label: "Docs" },
 ];
