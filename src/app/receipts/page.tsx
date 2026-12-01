@@ -61,6 +61,36 @@ const RECEIPTS: ReceiptRow[] = [
 
   // ── 02 · SHIPPED FEATURES (STOCK LOAN, SUPPLY, BORROW, REPAY, SEEDS) ────
   {
+    id: "feat-xchain-collateral",
+    section: "features",
+    tag: "Cross-Coll",
+    what: "Cross-Chain Collateral (0.014 SOL → WETH → Borrow USDG)",
+    sub: "Solana → WETH/USDG",
+    date: "2026-12-01 14:25",
+    chain: "Solana → RHC",
+    block: "#127,405,450",
+    links: [
+      { k: "1Click", label: "BLnU…mm5u", url: `${NI_TX}BLnUz9dGLXqo47QhYGT4khgJotmJgxA1RnVSMPCjmm5u` },
+      { k: "Lock", label: "0x5e55…60f6", url: `${RH_TX}0x5e550b7735b29e0558d878e98b0807eea9db322ce72c0577e9840862b95160f6` },
+      { k: "Borrow", label: "0x3508…caa0", url: `${RH_TX}0x35088cbdefaf9f738ef95bb9227195a6123f4e2396abdc61747153a22ae6caa0` },
+    ],
+  },
+  {
+    id: "feat-stock-payout",
+    section: "features",
+    tag: "RWA + Payout",
+    what: "Stock-Backed Loan + 1Click Base Payout (NVDA → 0.1971 USDC)",
+    sub: "NVDA/USDG → Base",
+    date: "2026-12-01 13:48",
+    chain: "RHC → Base",
+    block: "#127,383,056",
+    links: [
+      { k: "Borrow", label: "0x6545…2810", url: `${RH_TX}0x6545071199624ba36e1c40297f2980b21120458a75a0871f711c503f208a2810` },
+      { k: "1Click", label: "0x74b6…DA87", url: `${NI_TX}0x74b6c6ecE62f8dFe8da2AeA9e84A28d128BDDA87` },
+      { k: "BASE", label: "0xf722…41ad", url: "https://basescan.org/tx/0xf7225aa98d2446d630791e9f2c4896d00536e526a784d80a9ad3ba95f53b41ad" },
+    ],
+  },
+  {
     id: "feat-stock-loan",
     section: "features",
     tag: "Stock Loan",
@@ -323,8 +353,8 @@ export default function ReceiptsPage() {
       <div className={`${r.summary} bevel`}>
         <div>
           <span>Verified Proofs</span>
-          <b className={s.ok}>42 Receipts</b>
-          <small>14 indexed milestones</small>
+          <b className={s.ok}>48 Receipts</b>
+          <small>16 indexed milestones</small>
         </div>
         <div>
           <span>HEY Review Fixes</span>
@@ -461,7 +491,7 @@ export default function ReceiptsPage() {
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginTop: 14 }}>
         <span style={{ fontFamily: "var(--mono)", fontSize: 10.5, color: "var(--tx3)" }}>
-          All 42 links open verified transactions on Blockscout, NEAR Intents Explorer, Solscan, Basescan, Arbiscan, BscScan, and PolygonScan.
+          All 48 links open verified transactions on Blockscout, NEAR Intents Explorer, Solscan, Basescan, Arbiscan, BscScan, and PolygonScan.
         </span>
         <div style={{ display: "flex", gap: 10 }}>
           <Link href="/app" className="btn btn-primary">Open Markets →</Link>
