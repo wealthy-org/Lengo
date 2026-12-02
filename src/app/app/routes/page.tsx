@@ -508,13 +508,15 @@ function RoutesInner() {
 
   const originDec = origin?.decimals ?? (fromAsset === "USDG" || fromAsset === "USDC" || fromAsset === "USDT" ? 6 : 18);
   const rawOriginBal = evmBalQuery.data?.[0]?.result;
-  const originBal = originErc20
-    ? typeof rawOriginBal === "bigint"
-      ? Number(formatUnits(rawOriginBal, originDec))
-      : null
-    : evmNativeBalQuery.data
-      ? Number(formatUnits(evmNativeBalQuery.data.value, evmNativeBalQuery.data.decimals))
-      : null;
+  const originBal = !originEvmChain
+    ? null
+    : originErc20
+      ? typeof rawOriginBal === "bigint"
+        ? Number(formatUnits(rawOriginBal, originDec))
+        : null
+      : evmNativeBalQuery.data
+        ? Number(formatUnits(evmNativeBalQuery.data.value, evmNativeBalQuery.data.decimals))
+        : null;
   const overOriginBal =
     execMode && !!originEvmChain && isConnected && originBal !== null && (parseFloat(amt) || 0) > originBal + 1e-6;
 
@@ -674,7 +676,12 @@ function RoutesInner() {
   const rhPosDebt = lengo.data?.debt ?? 0;
   const rhCollPrice = lengo.pool?.price ?? targetMarketSpec.fallbackPrice;
   const estOutNum = Number(swapDetails?.amountOutFormatted || q?.amountOut || "0");
-  const depositReadyAmt = Math.min(rhCollWallet, estOutNum > 0 && toAsset === "WETH" ? estOutNum : rhCollWallet);
+  const hasWrappedThisCycle = lengoTxHashes.some((x) => x.label.startsWith("Wrap "));
+  const hasLockedThisCycle = lengoTxHashes.some((x) => x.label.startsWith("LengoMarket"));
+  const depositReadyAmt =
+    swapStatus === "SUCCESS" && estOutNum > 0 && rhCollWallet >= estOutNum * 0.98
+      ? Math.min(rhCollWallet, estOutNum)
+      : rhCollWallet;
   const wrapTargetAmt = Math.min(rhWrappableEth, estOutNum > 0 && swapStatus === "SUCCESS" ? estOutNum : rhWrappableEth);
   const estNewCollUsd = (rhPosColl + (estOutNum > 0 ? estOutNum : 0)) * rhCollPrice;
   const estBorrowCapUsd = Math.max(0, estNewCollUsd * targetMarketSpec.maxLtv - rhPosDebt);
@@ -1029,7 +1036,7 @@ function RoutesInner() {
             )}
 
             {/* Step 2 & 3 Guided Action — Wrap Routed ETH -> WETH, Lock Collateral & Borrow USDG in LengoMarket */}
-            {preset.id === "collateral" && isConnected && (swapStatus === "SUCCESS" || rhCollWallet > 0 || rhWrappableEth > 0.0001 || rhPosColl > 0) && (
+            {preset.id === "collateral" && isConnected && swapStatus === "SUCCESS" && (
               <div className={`${s.sim} bevel`} style={{ marginTop: 12, padding: 14, border: "1px solid var(--line2)", background: "var(--bg)" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                   <div>
@@ -1042,17 +1049,16 @@ function RoutesInner() {
                     </small>
                   </div>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    {rhCollWallet <= 0.00001 && wrapTargetAmt >= 0.0001 && (
+                    {(rhCollWallet <= 0.00001 || !hasWrappedThisCycle) && !hasLockedThisCycle && wrapTargetAmt >= 0.0001 ? (
                       <button
                         type="button"
                         className="btn btn-primary"
                         disabled={wrapping || lengoTx.busy}
                         onClick={() => wrapEthForCollateral(wrapTargetAmt)}
                       >
-                        {wrapping ? "Wrapping ETH…" : `Step 2a · Wrap ${wrapTargetAmt.toFixed(4)} ETH → WETH →`}
+                        {wrapping ? "Wrapping ETH…" : `Wrap ${wrapTargetAmt.toFixed(4)} ETH → WETH →`}
                       </button>
-                    )}
-                    {rhCollWallet > 0.00001 && (
+                    ) : rhCollWallet > 0.00001 && !hasLockedThisCycle ? (
                       <button
                         type="button"
                         className="btn btn-primary"
@@ -1062,19 +1068,18 @@ function RoutesInner() {
                           if (parseFloat(depAmt) > 0) lengoTx.run("Deposit", depAmt);
                         }}
                       >
-                        {lengoTx.busy ? "Confirming…" : `Step 2 · Lock ${depositReadyAmt.toFixed(4)} ${targetMarketSpec.collSymbol} Collateral →`}
+                        {lengoTx.busy ? "Confirming…" : `Lock ${depositReadyAmt.toFixed(4)} ${targetMarketSpec.collSymbol} Collateral →`}
                       </button>
-                    )}
-                    {rhPosColl > 0 && suggestedBorrowUsd >= 0.05 && (
+                    ) : rhPosColl > 0 && suggestedBorrowUsd >= 0.05 ? (
                       <button
                         type="button"
-                        className={rhCollWallet <= 0.00001 ? "btn btn-primary" : "btn"}
+                        className="btn btn-primary"
                         disabled={lengoTx.busy || wrapping}
                         onClick={() => lengoTx.run("Borrow", suggestedBorrowUsd.toFixed(2))}
                       >
-                        {lengoTx.busy ? "Borrowing…" : `Step 3 · Borrow ${suggestedBorrowUsd.toFixed(2)} USDG →`}
+                        {lengoTx.busy ? "Borrowing…" : `Borrow ${suggestedBorrowUsd.toFixed(2)} USDG →`}
                       </button>
-                    )}
+                    ) : null}
                     <Link href={`/app?market=${targetMarketSpec.id}&act=Borrow`} className="btn">
                       Open {targetMarketSpec.pair} ↗
                     </Link>
@@ -1203,6 +1208,17 @@ function RoutesInner() {
               </div>
               <div className={r.proofList}>
                 {[
+                  {
+                    tag: "RWA + Payout",
+                    flow: "NVDA → 0.20 USDG → 0.1971 USDC",
+                    sub: "Stock → Base",
+                    status: "SUCCESS",
+                    links: [
+                      { k: "Borrow", label: "0x6545…2810", url: "https://robinhoodchain.blockscout.com/tx/0x6545071199624ba36e1c40297f2980b21120458a75a0871f711c503f208a2810" },
+                      { k: "1Click", label: "0x74b6…DA87", url: "https://explorer.near-intents.org/transactions/0x74b6c6ecE62f8dFe8da2AeA9e84A28d128BDDA87" },
+                      { k: "BASE", label: "0xf722…41ad", url: "https://basescan.org/tx/0xf7225aa98d2446d630791e9f2c4896d00536e526a784d80a9ad3ba95f53b41ad" },
+                    ],
+                  },
                   {
                     tag: "RWA Borrow",
                     flow: "0.0036 NVDA → 0.20 USDG",
