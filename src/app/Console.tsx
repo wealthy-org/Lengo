@@ -36,6 +36,8 @@ export function MarketList() {
 const EXPLORER_TX = "https://robinhoodchain.blockscout.com/tx/";
 
 const verifiedProofs = [
+  { k: "X·COLLAT",   b: "127,405,450", h: "0x3508…caa0", full: "0x35088cbdefaf9f738ef95bb9227195a6123f4e2396abdc61747153a22ae6caa0", amt: "SOL → WETH → BORROW", tag: "1CLICK ↗" },
+  { k: "RWA·PAYOUT", b: "127,383,056", h: "0x353f…b093", full: "0x353fac6f1dfcb4f391a9cfcf9dbb0168c2e00edb70bc42ace762b18f4dc5b093", amt: "NVDA LOAN → BASE USDC", tag: "1CLICK ↗" },
   { k: "RWA·BORROW", b: "126,708,484", h: "0x25e8…18f3", full: "0x25e833ef9a3f0023e482083921945fce3574341ec44670a5e3f9b1e07eed18f3", amt: "0.20 USDG ← NVDA", tag: "TX ↗" },
   { k: "RWA·DEPOSIT",b: "126,708,126", h: "0x894b…8650", full: "0x894bd618a70c268ee8c81040eb93e75c6a933dec3ce19e366cc0a0df22868650", amt: "0.0036 NVDA LOCK", tag: "TX ↗" },
   { k: "M1·TIMELOCK",b: "125,649,037", h: "0x61b9…57b7", full: "0x61b98326119ff14ef44e12af7ff47571c073f3e1fb55963264e7c103a01857b7", amt: "ORACLE → 48H TIMELOCK", tag: "TX ↗" },
