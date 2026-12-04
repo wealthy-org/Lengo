@@ -493,7 +493,8 @@ export default function ReceiptsPage() {
         <span style={{ fontFamily: "var(--mono)", fontSize: 10.5, color: "var(--tx3)" }}>
           All 48 links open verified transactions on Blockscout, NEAR Intents Explorer, Solscan, Basescan, Arbiscan, BscScan, and PolygonScan.
         </span>
-        <div style={{ display: "flex", gap: 10 }}>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <a href="https://defillama.com/protocol/lengo" target="_blank" rel="noreferrer" className="btn">DefiLlama ↗</a>
           <Link href="/app" className="btn btn-primary">Open Markets →</Link>
           <Link href="/app/routes" className="btn">Cross-Chain Routes →</Link>
         </div>

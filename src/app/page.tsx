@@ -211,7 +211,7 @@ Liq. price     = D / (qty × liqThreshold)`}</pre>
       </section>
 
       <footer className={`${s.foot} bevel`}>
-        <Link href="/app">Markets</Link><Link href="/app/positions">Positions</Link><Link href="/app/routes">Routes</Link><Link href="/app/activity">Activity</Link><Link href="/docs">Docs</Link><a href="https://robinhoodchain.blockscout.com/address/0x8f1CDFEa078D84d0a2f974c658f71CF4B54c5900" target="_blank" rel="noreferrer">Contract · 0x8f1C…5900</a><a href="https://x.com/lengoapp" target="_blank" rel="noreferrer">X · @lengoapp</a>
+        <Link href="/app">Markets</Link><Link href="/app/positions">Positions</Link><Link href="/app/routes">Routes</Link><Link href="/app/activity">Activity</Link><Link href="/docs">Docs</Link><a href="https://defillama.com/protocol/lengo" target="_blank" rel="noreferrer">DefiLlama ↗</a><a href="https://robinhoodchain.blockscout.com/address/0x8f1CDFEa078D84d0a2f974c658f71CF4B54c5900" target="_blank" rel="noreferrer">Contract · 0x8f1C…5900</a><a href="https://x.com/lengoapp" target="_blank" rel="noreferrer">X · @lengoapp</a>
         <span>Robinhood Chain · Mainnet Beta</span><span className={s.status}>Mainnet Beta · 4663 <i /></span>
       </footer>
     </div>
