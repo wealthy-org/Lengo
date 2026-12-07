@@ -655,6 +655,11 @@ Liq. price    = D / (qty × ${LIQ.toFixed(2)}) = ${liqP ? usd(liqP, priceDigits)
                   Route {debtSym} Payout →
                 </Link>
               )}
+              {mode === "Borrow" && act === "Withdraw" && !tx2.busy && tx2.steps.some((st) => st.label === "Confirmed" && st.state === "done") && (
+                <Link href={`/app/routes?preset=exit&mode=live&market=${spec.id}`} className="btn" onClick={tx2.close}>
+                  Exit to Any Chain →
+                </Link>
+              )}
             </div>
           </div>
         </div>

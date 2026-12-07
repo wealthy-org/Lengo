@@ -130,8 +130,11 @@ export default function PositionsPage() {
               <Link href={`/app?market=${worstRow.spec.id}&act=Repay`} className={p.actPrimary}>
                 Repay {worstRow.spec.debtSymbol} →
               </Link>
-              <Link href={`/app/routes?preset=repay&mode=live`}>
+              <Link href={`/app/routes?preset=repay&mode=live&market=${worstRow.spec.id}`}>
                 Repay from Any Chain →
+              </Link>
+              <Link href={`/app/routes?preset=exit&mode=live&market=${worstRow.spec.id}`}>
+                Position Exit →
               </Link>
               <Link href={`/app?market=${worstRow.spec.id}&act=Deposit`}>
                 Top-Up {worstRow.spec.collSymbol}
@@ -335,6 +338,16 @@ export default function PositionsPage() {
                           Cross-Chain Repay ↗
                         </Link>
                       </>
+                    )}
+                    {(r.coll > 0 || r.lenderClaim > 0) && (
+                      <Link
+                        href={`/app/routes?preset=exit&mode=live&market=${r.spec.id}${
+                          r.coll > 0 && r.spec.id === "WETH" ? `&amt=${(Math.floor(r.coll * 1e6) / 1e6).toString()}` : ""
+                        }`}
+                        className={r.debt === 0 && r.coll > 0 ? p.actPrimary : ""}
+                      >
+                        Exit to Any Chain ↗
+                      </Link>
                     )}
                   </div>
                 </div>

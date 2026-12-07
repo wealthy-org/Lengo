@@ -66,7 +66,7 @@ const CHAIN_META: Record<string, { key: string; short: string; evmChain?: Chain;
 const isEvmLabel = (label: string) => Boolean(CHAIN_META[label]?.evmChain);
 
 type PresetKind = {
-  id: "payout" | "collateral" | "repay" | "supply" | "swap";
+  id: "payout" | "collateral" | "repay" | "exit" | "supply" | "swap";
   tag: string;
   label: string;
   sub: string;
@@ -134,6 +134,23 @@ const PRESETS: PresetKind[] = [
     defaultAmt: "5",
     note: "Settle your Robinhood Chain USDG debt from any external network via NEAR Intents 1Click, then unlock and withdraw your collateral in one continuous flow.",
     steps: ["Pick external chain & asset", "1Click settles USDG to your RH wallet", "Execute Repay All on LengoMarket", "Withdraw unlocked collateral"],
+  },
+  {
+    id: "exit",
+    tag: "FULL POSITION CLOSE · ANY-CHAIN EXIT",
+    label: "Position exit",
+    sub: "Repay + withdraw → 14+ chains",
+    originChains: ["Robinhood (hood)"],
+    originAssets: ["ETH", "USDG"],
+    destChains: ["Base", "Solana", "Arbitrum", "Ethereum", "Optimism", "Polygon", "BNB Chain", "Avalanche", "TON", "TRON", "Sui", "NEAR", "Aptos", "Stellar", "Bitcoin"],
+    destAssets: ["USDC", "USDT", "DAI", "SOL", "ETH", "BTC"],
+    defaultFromChain: "Robinhood (hood)",
+    defaultFromAsset: "ETH",
+    defaultToChain: "Base",
+    defaultToAsset: "USDC",
+    defaultAmt: "0.001",
+    note: "Close your Lengo position end-to-end: repay debt, withdraw unlocked collateral, unwrap WETH to native ETH on Robinhood Chain, and route the proceeds to any target chain and asset via NEAR Intents 1Click.",
+    steps: ["Repay outstanding USDG debt", "Withdraw collateral from LengoMarket", "Unwrap WETH → ETH on Robinhood Chain", "1Click settles to your chosen chain & asset"],
   },
   {
     id: "supply",
@@ -264,14 +281,15 @@ function RoutesInner() {
   const [supplyPoolId, setSupplyPoolId] = useState<string>(MAINNET_MARKETS[0].id);
   const [sending, setSending] = useState(false);
   const [wrapping, setWrapping] = useState(false);
+  const [unwrapping, setUnwrapping] = useState(false);
   const [copiedDep, setCopiedDep] = useState(false);
   const [now, setNow] = useState(Date.now());
   const reqId = useRef(0);
   const rhPubClient = usePublicClient({ chainId: rhMainnet.id });
 
-  // Target LengoMarket for Cross-chain Collateral, Cross-chain Repay & Cross-chain Supply
+  // Target LengoMarket for Cross-chain Collateral, Cross-chain Repay, Position Exit & Cross-chain Supply
   const targetMarketSpec = useMemo(() => {
-    if (preset.id === "supply" || preset.id === "repay") {
+    if (preset.id === "supply" || preset.id === "repay" || preset.id === "exit") {
       return MAINNET_MARKETS.find((m) => m.id === supplyPoolId) ?? MAINNET_MARKETS[0];
     }
     if (preset.id === "collateral" && toAsset === "USDe") {
@@ -296,7 +314,7 @@ function RoutesInner() {
               ...prev,
               {
                 label:
-                  preset.id === "collateral"
+                  preset.id === "collateral" || preset.id === "exit" || preset.id === "repay"
                     ? `LengoMarket (${targetMarketSpec.pair})`
                     : "LengoMarket Tx",
                 hash: doneStep.hash!,
@@ -340,6 +358,8 @@ function RoutesInner() {
     const mParam = searchParams.get("mode");
     const aParam = searchParams.get("amt");
     const mktParam = searchParams.get("market");
+    const destChainParam = searchParams.get("toChain");
+    const destAssetParam = searchParams.get("toAsset");
     if (mktParam && MAINNET_MARKETS.some((m) => m.id === mktParam)) {
       setSupplyPoolId(mktParam);
     }
@@ -348,6 +368,8 @@ function RoutesInner() {
     const found = PRESETS.find((x) => x.id === pParam);
     if (found) {
       applyPreset(found, aParam || undefined);
+      if (destChainParam && found.destChains.includes(destChainParam)) setToChain(destChainParam);
+      if (destAssetParam && found.destAssets.includes(destAssetParam)) setToAsset(destAssetParam);
     } else if (aParam) {
       setAmt(aParam.replace(/[^0-9.]/g, ""));
     }
@@ -694,6 +716,19 @@ function RoutesInner() {
   );
   const suggestedBorrowUsd = activeBorrowRoomUsd >= 0.2 ? 0.2 : Math.floor(activeBorrowRoomUsd * 0.85 * 100) / 100;
 
+  // Auto-populate exit amount from user's locked + wallet WETH collateral when opening Position Exit
+  const didSyncExitAmt = useRef<string>("");
+  useEffect(() => {
+    if (preset.id !== "exit" || targetMarketSpec.id !== "WETH" || fromAsset !== "ETH") return;
+    if (q?.depositAddress) return;
+    const totalWeth = rhPosColl + rhCollWallet;
+    const key = `${supplyPoolId}:${totalWeth > 0 ? "has" : "none"}`;
+    if (totalWeth > 0.00001 && didSyncExitAmt.current !== key && (amt === "0.001" || !parseFloat(amt))) {
+      didSyncExitAmt.current = key;
+      setAmt(String(Math.floor(totalWeth * 1e6) / 1e6));
+    }
+  }, [preset.id, targetMarketSpec.id, fromAsset, rhPosColl, rhCollWallet, supplyPoolId, amt, q?.depositAddress]);
+
   async function wrapEthForCollateral(ethAmt: number) {
     if (!address || ethAmt <= 0) return;
     setWrapping(true);
@@ -722,6 +757,41 @@ function RoutesInner() {
       toast.push({ kind: "err", title: /rejected|denied/i.test(m) ? "Rejected in wallet" : "Wrap failed", detail: m.split("\n")[0].slice(0, 120) });
     } finally {
       setWrapping(false);
+    }
+  }
+
+  async function unwrapWethForExit(wethAmt: number) {
+    if (!address || wethAmt <= 0) return;
+    setUnwrapping(true);
+    try {
+      if (chainId !== rhMainnet.id) {
+        const ok = await ensureWalletChain(rhMainnet, connector, switchChainAsync);
+        if (!ok) throw new Error("Switch wallet to Robinhood Chain (4663) to unwrap WETH");
+      }
+      const cleanAmt = (Math.floor(wethAmt * 1e6) / 1e6).toFixed(6);
+      const hash = await writeContractAsync({
+        address: MAINNET_WETH,
+        abi: parseAbi(["function withdraw(uint256 wad)"]),
+        functionName: "withdraw",
+        args: [parseEther(cleanAmt)],
+        chainId: rhMainnet.id,
+      });
+      toast.push({ kind: "ok", title: `Unwrapping ${cleanAmt} WETH → ETH`, detail: "Confirming on Robinhood Chain…", hash });
+      if (rhPubClient) {
+        await rhPubClient.waitForTransactionReceipt({ hash });
+      }
+      setLengoTxHashes((prev) => [...prev, { label: `Unwrap ${cleanAmt} WETH → ETH`, hash }]);
+      await Promise.all([lengo.refetch(), rhEthBalQuery.refetch(), evmNativeBalQuery.refetch()]);
+      setFromChain("Robinhood (hood)");
+      setFromAsset("ETH");
+      setAmt(String(parseFloat(cleanAmt)));
+      resetQuoteOnly();
+      toast.push({ kind: "ok", title: `Unwrapped ${cleanAmt} ETH`, detail: "Ready to route out via NEAR Intents 1Click", hash });
+    } catch (e) {
+      const m = (e as Error).message || "Unwrap failed";
+      toast.push({ kind: "err", title: /rejected|denied/i.test(m) ? "Rejected in wallet" : "Unwrap failed", detail: m.split("\n")[0].slice(0, 120) });
+    } finally {
+      setUnwrapping(false);
     }
   }
 
@@ -758,7 +828,11 @@ function RoutesInner() {
           <div className={s.mHead}>
             <Pair a={fromAsset} b={toAsset} size={42} />
             <div>
-              <h2>{fromAsset} → {toAsset}{preset.id === "collateral" ? ` → LengoMarket` : preset.id === "repay" ? ` → Repay Debt` : preset.id === "supply" ? ` → Supply ${targetMarketSpec.pair}` : ""}</h2>
+              <h2>
+                {preset.id === "exit"
+                  ? `${targetMarketSpec.pair} → ${fromAsset} → ${toAsset}`
+                  : `${fromAsset} → ${toAsset}${preset.id === "collateral" ? " → LengoMarket" : preset.id === "repay" ? " → Repay Debt" : preset.id === "supply" ? ` → Supply ${targetMarketSpec.pair}` : ""}`}
+              </h2>
               <p>{CHAIN_META[fromChain]?.short ?? fromChain} → {CHAIN_META[toChain]?.short ?? toChain} · {preset.tag}</p>
             </div>
             <div className={s.badges}>
@@ -799,22 +873,40 @@ function RoutesInner() {
           </div>
 
           <div className={s.viewBody}>
-            {/* Visual 3-Node or 4-Node Pipeline (with LengoMarket Final Stage on Collateral & Repay!) */}
+            {/* Visual 3-Node or 4-Node Pipeline (with LengoMarket Stage on Collateral, Repay, Supply & Exit!) */}
             <div className={r.route}>
+              {preset.id === "exit" && (
+                <>
+                  <div className={`${r.node} ${r.mktNode}`}>
+                    <span>01 · Close Position (4663)</span>
+                    <b>
+                      {rhPosDebt > 0
+                        ? `Repay $${rhPosDebt.toFixed(2)}`
+                        : rhPosColl > 0
+                          ? `Unlock ${rhPosColl.toFixed(4)} ${targetMarketSpec.collSymbol}`
+                          : targetMarketSpec.id === "WETH" && rhCollWallet > 0.00001
+                            ? `Unwrap ${rhCollWallet.toFixed(4)} WETH`
+                            : "Position Closed"}
+                    </b>
+                    <small>{targetMarketSpec.pair} · LengoMarket</small>
+                  </div>
+                  <div className={r.wire}><i /><em>onchain</em></div>
+                </>
+              )}
               <div className={r.node}>
-                <span>01 · Send ({CHAIN_META[fromChain]?.short ?? fromChain})</span>
+                <span>{preset.id === "exit" ? "02" : "01"} · Send ({CHAIN_META[fromChain]?.short ?? fromChain})</span>
                 <b>{amt || "0"} {fromAsset}</b>
                 <small>{fromChain}</small>
               </div>
               <div className={r.wire}><i /><em>1Click</em></div>
               <div className={r.node}>
-                <span>02 · Solver Intent</span>
+                <span>{preset.id === "exit" ? "03" : "02"} · Solver Intent</span>
                 <b>{swapStatus ? fmtSwapStatus(swapStatus) : execMode ? "Live Intent" : "Auto-Quote"}</b>
                 <small>{execMode ? "real settlement" : "live market rate"}</small>
               </div>
               <div className={r.wire}><i /><em>settle</em></div>
               <div className={`${r.node} ${r.dst}`}>
-                <span>03 · Receive ({CHAIN_META[toChain]?.short ?? toChain})</span>
+                <span>{preset.id === "exit" ? "04" : "03"} · Receive ({CHAIN_META[toChain]?.short ?? toChain})</span>
                 <b>{state === "loading" ? <span className="skel skel-md" /> : state === "ok" ? `${q?.amountOut} ${toAsset}` : `— ${toAsset}`}</b>
                 <small>{state === "ok" && q?.amountOutUsd ? `≈ $${Number(q.amountOutUsd).toFixed(2)} USD` : toChain}</small>
               </div>
@@ -904,6 +996,62 @@ function RoutesInner() {
                   <span>Post-Repay Status</span>
                   <b className={s.ok}>Withdraw Ready</b>
                   <small>0 debt · full {targetMarketSpec.collSymbol} exit</small>
+                </div>
+              </div>
+            )}
+
+            {preset.id === "exit" && (
+              <div className={r.impact}>
+                <div>
+                  <span>Position to Exit</span>
+                  <b>
+                    <select
+                      value={supplyPoolId}
+                      onChange={(e) => setSupplyPoolId(e.target.value)}
+                      className={r.sel}
+                      aria-label="Target exit market"
+                    >
+                      {MAINNET_MARKETS.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.pair} ({m.category})
+                        </option>
+                      ))}
+                    </select>
+                  </b>
+                  <small>{isConnected ? `Debt: $${rhPosDebt.toFixed(4)} USDG` : "connect wallet to inspect"}</small>
+                </div>
+                <div>
+                  <span>Collateral (Locked / Wallet)</span>
+                  <b>{rhPosColl.toFixed(4)} / {rhCollWallet.toFixed(4)} {targetMarketSpec.collSymbol}</b>
+                  <small>≈ ${((rhPosColl + rhCollWallet) * rhCollPrice).toFixed(2)} USD total</small>
+                </div>
+                <div>
+                  <span>Sendable on RHC (4663)</span>
+                  <b>
+                    {fromAsset === "ETH"
+                      ? `${rhWrappableEth.toFixed(4)} ETH`
+                      : `${rhUsdgWallet.toFixed(2)} USDG`}
+                  </b>
+                  <small>
+                    {fromAsset === "ETH"
+                      ? `Wallet ${rhNativeEth.toFixed(4)} ETH (0.00025 gas kept)`
+                      : `Pool claim: $${(lengo.data?.claim ?? 0).toFixed(2)} USDG`}
+                  </small>
+                </div>
+                <div>
+                  <span>Est. Exit Proceeds ({CHAIN_META[toChain]?.short ?? toChain})</span>
+                  <b className={s.ok}>
+                    {state === "loading"
+                      ? <span className="skel skel-sm" />
+                      : state === "ok"
+                        ? `${q?.amountOut} ${toAsset}`
+                        : "—"}
+                  </b>
+                  <small>
+                    {state === "ok" && q?.amountOutUsd
+                      ? `≈ $${Number(q.amountOutUsd).toFixed(2)} on ${toChain}`
+                      : `settled via NEAR Intents 1Click`}
+                  </small>
                 </div>
               </div>
             )}
@@ -1088,20 +1236,142 @@ function RoutesInner() {
               </div>
             )}
 
-            {/* Step 2 & 3 Guided Action — Repay USDG Debt & Withdraw Collateral on LengoMarket */}
-            {preset.id === "repay" && isConnected && (rhPosDebt > 0 || rhPosColl > 0) && (
+            {/* Guided Action — Cross-Chain Position Exit (Repay -> Withdraw -> Unwrap WETH -> 1Click Outbound) */}
+            {preset.id === "exit" && isConnected && (
               <div className={`${s.sim} bevel`} style={{ marginTop: 12, padding: 14, border: "1px solid var(--line2)", background: "var(--bg)" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                   <div>
                     <span style={{ display: "block", fontSize: 10, letterSpacing: "0.08em", color: "var(--lime)" }}>
-                      STEP 2 &amp; 3 · SETTLE DEBT &amp; UNLOCK {targetMarketSpec.collSymbol} ON LENGOMARKET (RH 4663)
+                      UNWIND {targetMarketSpec.pair} &amp; ROUTE PROCEEDS TO {(CHAIN_META[toChain]?.short ?? toChain).toUpperCase()} ({toAsset})
+                    </span>
+                    <small style={{ fontFamily: "var(--mono)", fontSize: 11.5, color: "var(--tx2)" }}>
+                      {rhPosDebt > 0
+                        ? `1. Clear debt ($${rhPosDebt.toFixed(4)} USDG) — RH Wallet USDG: $${rhUsdgWallet.toFixed(2)}`
+                        : rhPosColl > 0
+                          ? `2. Debt cleared ($0.00) — withdraw ${rhPosColl.toFixed(4)} ${targetMarketSpec.collSymbol} from LengoMarket`
+                          : targetMarketSpec.id === "WETH" && rhCollWallet > 0.00001 && fromAsset === "ETH"
+                            ? `3. Collateral unlocked — unwrap ${rhCollWallet.toFixed(4)} WETH to native ETH for 1Click routing`
+                            : fromAsset === "USDG" && (lengo.data?.claim ?? 0) > 0 && rhUsdgWallet < 0.05
+                              ? `Withdraw your supplied USDG ($${(lengo.data?.claim ?? 0).toFixed(2)}) to route out via 1Click`
+                              : targetMarketSpec.id !== "WETH" && rhCollWallet > 0.00001 && rhWrappableEth < 0.0001 && rhUsdgWallet < 0.05
+                                ? `${rhCollWallet.toFixed(4)} ${targetMarketSpec.collSymbol} is unlocked in your RHC wallet. Select ETH or USDG to route out via 1Click.`
+                                : q?.depositAddress
+                                  ? `4. Exit address ready — send ${amt} ${fromAsset} above to receive ${toAsset} on ${toChain}`
+                                  : `4. Position unwound on RHC — click Issue 1Click Exit Address to send ${amt} ${fromAsset} → ${toChain} ${toAsset}`}
+                    </small>
+                  </div>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    {rhPosDebt > 0 ? (
+                      rhUsdgWallet >= rhPosDebt ? (
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          disabled={lengoTx.busy || unwrapping}
+                          onClick={() => lengoTx.run("Repay", rhPosDebt.toFixed(6), { all: true, debt: rhPosDebt })}
+                        >
+                          {lengoTx.busy ? "Confirming…" : `Repay All Debt (${rhPosDebt.toFixed(2)} USDG) →`}
+                        </button>
+                      ) : (
+                        <>
+                          {rhUsdgWallet > 0.001 && (
+                            <button
+                              type="button"
+                              className="btn"
+                              disabled={lengoTx.busy}
+                              onClick={() => lengoTx.run("Repay", String(Math.floor(rhUsdgWallet * 1e6) / 1e6), { all: false, debt: rhPosDebt })}
+                            >
+                              {lengoTx.busy ? "Confirming…" : `Repay Partial (${rhUsdgWallet.toFixed(2)} USDG)`}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            onClick={() => {
+                              const shortfall = Math.max(0.25, (rhPosDebt - rhUsdgWallet) * 1.03 + 0.15);
+                              const repPreset = PRESETS.find((x) => x.id === "repay");
+                              if (repPreset) applyPreset(repPreset, shortfall.toFixed(2));
+                            }}
+                          >
+                            {`Fund ${(rhPosDebt - rhUsdgWallet).toFixed(2)} USDG from Any Chain →`}
+                          </button>
+                        </>
+                      )
+                    ) : rhPosColl > 0 ? (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={lengoTx.busy || unwrapping}
+                        onClick={() => lengoTx.run("Withdraw", String(rhPosColl))}
+                      >
+                        {lengoTx.busy ? "Withdrawing…" : `Withdraw All ${rhPosColl.toFixed(4)} ${targetMarketSpec.collSymbol} →`}
+                      </button>
+                    ) : targetMarketSpec.id === "WETH" && rhCollWallet > 0.00001 && fromAsset === "ETH" ? (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={unwrapping || lengoTx.busy}
+                        onClick={() => unwrapWethForExit(rhCollWallet)}
+                      >
+                        {unwrapping ? "Unwrapping…" : `Unwrap ${rhCollWallet.toFixed(4)} WETH → ETH →`}
+                      </button>
+                    ) : fromAsset === "USDG" && (lengo.data?.claim ?? 0) > 0 && rhUsdgWallet < 0.05 ? (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={lengoTx.busy}
+                        onClick={() => {
+                          const avail = Math.max(0, (lengo.pool?.supplied ?? 0) - (lengo.pool?.borrowed ?? 0));
+                          const maxW = Math.min(lengo.data?.claim ?? 0, avail);
+                          if (maxW > 0) {
+                            const clean = String(Math.floor(maxW * 1e6) / 1e6);
+                            lengoTx.run("WithdrawSupply", clean);
+                            setAmt(clean);
+                          }
+                        }}
+                      >
+                        {lengoTx.busy ? "Withdrawing…" : `Withdraw Pool Supply (${(lengo.data?.claim ?? 0).toFixed(2)} USDG) →`}
+                      </button>
+                    ) : !q?.depositAddress && execMode && origin && destTok && parseFloat(amt) > 0 && recipient.trim() ? (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={state === "loading"}
+                        onClick={() => requestQuote(true)}
+                      >
+                        {state === "loading" ? "Requesting…" : `Issue 1Click Exit Address (${toChain} ${toAsset}) →`}
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+                {lengoTxHashes.length > 0 && !q?.depositAddress && (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 14, fontSize: 11, fontFamily: "var(--mono)", color: "var(--tx2)", marginTop: 10, paddingTop: 8, borderTop: "1px dashed var(--line2)" }}>
+                    {lengoTxHashes.map((lt) => (
+                      <span key={lt.hash}>
+                        {lt.label}:{" "}
+                        <a href={txUrl(lt.hash, "mainnet")} target="_blank" rel="noreferrer" style={{ color: "var(--lime)" }}>
+                          {lt.hash.slice(0, 8)}…{lt.hash.slice(-6)} ↗
+                        </a>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Step 2 & 3 Guided Action — Repay USDG Debt & Withdraw Collateral on LengoMarket */}
+            {preset.id === "repay" && isConnected && (rhPosDebt > 0 || rhPosColl > 0 || (lengoTxHashes.length > 0 && rhCollWallet > 0.00001)) && (
+              <div className={`${s.sim} bevel`} style={{ marginTop: 12, padding: 14, border: "1px solid var(--line2)", background: "var(--bg)" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                  <div>
+                    <span style={{ display: "block", fontSize: 10, letterSpacing: "0.08em", color: "var(--lime)" }}>
+                      SETTLE DEBT &amp; UNLOCK {targetMarketSpec.collSymbol} ON LENGOMARKET (RH 4663)
                     </span>
                     <small style={{ fontFamily: "var(--mono)", fontSize: 11.5, color: "var(--tx2)" }}>
                       Outstanding debt: <b>${rhPosDebt.toFixed(4)} USDG</b> · RH Wallet USDG: <b>${rhUsdgWallet.toFixed(2)}</b> · Locked collateral: <b>{rhPosColl.toFixed(4)} {targetMarketSpec.collSymbol}</b>
                     </small>
                   </div>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    {rhPosDebt > 0 && (
+                    {rhPosDebt > 0 ? (
                       <button
                         type="button"
                         className="btn btn-primary"
@@ -1118,8 +1388,7 @@ function RoutesInner() {
                             ? `Repay All Debt (${rhPosDebt.toFixed(2)} USDG) →`
                             : `Repay ${rhUsdgWallet.toFixed(2)} USDG →`}
                       </button>
-                    )}
-                    {rhPosColl > 0 && rhPosDebt === 0 && (
+                    ) : rhPosColl > 0 ? (
                       <button
                         type="button"
                         className="btn btn-primary"
@@ -1128,7 +1397,22 @@ function RoutesInner() {
                       >
                         {lengoTx.busy ? "Withdrawing…" : `Withdraw All ${rhPosColl.toFixed(4)} ${targetMarketSpec.collSymbol} →`}
                       </button>
-                    )}
+                    ) : rhCollWallet > 0.00001 ? (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() => {
+                          const exitPreset = PRESETS.find((x) => x.id === "exit");
+                          if (exitPreset) {
+                            const prevTxs = [...lengoTxHashes];
+                            applyPreset(exitPreset, targetMarketSpec.id === "WETH" ? rhCollWallet.toFixed(4) : undefined);
+                            setLengoTxHashes(prevTxs);
+                          }
+                        }}
+                      >
+                        {`Exit ${rhCollWallet.toFixed(4)} ${targetMarketSpec.collSymbol} to Any Chain →`}
+                      </button>
+                    ) : null}
                   </div>
                 </div>
               </div>
@@ -1421,8 +1705,9 @@ function RoutesInner() {
                   <button
                     type="button"
                     onClick={() => {
+                      const safeBal = !originErc20 ? Math.max(0, originBal - 0.00025) : originBal;
                       const f = 10 ** Math.min(originDec, 6);
-                      setAmt(String(Math.floor((originBal + 1e-12) * f) / f));
+                      setAmt(String(Math.floor((safeBal + 1e-12) * f) / f));
                       resetQuoteOnly();
                     }}
                   >
