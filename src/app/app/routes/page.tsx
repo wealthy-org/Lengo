@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { Buffer } from "buffer";
 import { useSearchParams } from "next/navigation";
 import { Pair, TokenIcon } from "../../TokenIcon";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -66,7 +67,7 @@ const CHAIN_META: Record<string, { key: string; short: string; evmChain?: Chain;
 const isEvmLabel = (label: string) => Boolean(CHAIN_META[label]?.evmChain);
 
 type PresetKind = {
-  id: "payout" | "collateral" | "repay" | "exit" | "supply" | "swap";
+  id: "loan" | "payout" | "collateral" | "repay" | "exit" | "supply" | "swap";
   tag: string;
   label: string;
   sub: string;
@@ -84,6 +85,23 @@ type PresetKind = {
 };
 
 const PRESETS: PresetKind[] = [
+  {
+    id: "loan",
+    tag: "1-SCREEN END-TO-END · ANY CHAIN → ANY CHAIN",
+    label: "Cross-chain loan",
+    sub: "Origin asset → WETH → Borrow → Payout",
+    originChains: ["Solana", "Base", "Arbitrum", "Ethereum", "Optimism", "Polygon", "BNB Chain", "Avalanche", "Bitcoin"],
+    originAssets: ["SOL", "ETH", "USDC", "USDT", "BTC"],
+    destChains: ["Robinhood (hood)"],
+    destAssets: ["ETH"],
+    defaultFromChain: "Solana",
+    defaultFromAsset: "SOL",
+    defaultToChain: "Robinhood (hood)",
+    defaultToAsset: "ETH",
+    defaultAmt: "0.015",
+    note: "Full cross-chain loan in one screen: deposit collateral from any chain, lock WETH & borrow USDG on Robinhood Chain, and route borrowed USDG straight to your chosen destination chain.",
+    steps: ["Send origin asset via 1Click", "Wrap ETH & lock WETH on RHC", "Borrow USDG on LengoMarket", "Auto-route USDG to target chain"],
+  },
   {
     id: "payout",
     tag: "14+ CHAINS · MULTI-STABLE PAYOUT",
@@ -283,16 +301,24 @@ function RoutesInner() {
   const [wrapping, setWrapping] = useState(false);
   const [unwrapping, setUnwrapping] = useState(false);
   const [copiedDep, setCopiedDep] = useState(false);
+  const [loanOutChain, setLoanOutChain] = useState("Base");
+  const [loanOutAsset, setLoanOutAsset] = useState("USDC");
+  const [loanOutRecipient, setLoanOutRecipient] = useState("");
+  const [loanOutBusy, setLoanOutBusy] = useState(false);
+  const [loanOutDep, setLoanOutDep] = useState<string | null>(null);
+  const [loanOutTx, setLoanOutTx] = useState<string | null>(null);
+  const [loanOutStatus, setLoanOutStatus] = useState<string | null>(null);
+  const [loanOutDestTx, setLoanOutDestTx] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
   const reqId = useRef(0);
   const rhPubClient = usePublicClient({ chainId: rhMainnet.id });
 
-  // Target LengoMarket for Cross-chain Collateral, Cross-chain Repay, Position Exit & Cross-chain Supply
+  // Target LengoMarket for Cross-chain Collateral, Cross-chain Loan, Cross-chain Repay, Position Exit & Cross-chain Supply
   const targetMarketSpec = useMemo(() => {
     if (preset.id === "supply" || preset.id === "repay" || preset.id === "exit") {
       return MAINNET_MARKETS.find((m) => m.id === supplyPoolId) ?? MAINNET_MARKETS[0];
     }
-    if (preset.id === "collateral" && toAsset === "USDe") {
+    if ((preset.id === "collateral" || preset.id === "loan") && toAsset === "USDe") {
       return MAINNET_MARKETS.find((m) => m.id === "USDe") ?? MAINNET_MARKETS[0];
     }
     return MAINNET_MARKETS[0]; // WETH / USDG primary live market
@@ -345,8 +371,13 @@ function RoutesInner() {
     setDepositTx(null);
     setManualTx("");
     setLengoTxHashes([]);
+    setLoanOutDep(null);
+    setLoanOutTx(null);
+    setLoanOutStatus(null);
+    setLoanOutDestTx(null);
     setRefundTo(isEvmLabel(p.defaultFromChain) && address ? address : "");
     setRecipient(isEvmLabel(p.defaultToChain) && address ? address : "");
+    if (address) setLoanOutRecipient(address);
   };
 
   // Initialize from URL query parameters (?preset=payout|collateral|repay&mode=live&amt=...)
@@ -392,7 +423,12 @@ function RoutesInner() {
     } else if (recipient.startsWith("0x")) {
       setRecipient("");
     }
-  }, [address, fromChain, toChain, refundTo, recipient]);
+    if (isEvmLabel(loanOutChain)) {
+      if (address && (!loanOutRecipient || addrChanged)) setLoanOutRecipient(address);
+    } else if (loanOutRecipient.startsWith("0x")) {
+      setLoanOutRecipient("");
+    }
+  }, [address, fromChain, toChain, refundTo, recipient, loanOutChain, loanOutRecipient]);
 
   useEffect(() => {
     fetch("/api/routes/tokens")
@@ -663,6 +699,55 @@ function RoutesInner() {
     }
   }
 
+  async function sendFromSolanaWallet() {
+    if (!q?.depositAddress || !q.amountInUnits || fromChain !== "Solana" || fromAsset !== "SOL") return;
+    setSending(true);
+    try {
+      const w = window as unknown as {
+        phantom?: { solana?: { connect: () => Promise<{ publicKey: { toString: () => string } }>; signAndSendTransaction: (tx: unknown) => Promise<{ signature: string }> } };
+        bitkeep?: { solana?: { connect: () => Promise<{ publicKey: { toString: () => string } }>; signAndSendTransaction: (tx: unknown) => Promise<{ signature: string }> } };
+        solana?: { connect: () => Promise<{ publicKey: { toString: () => string } }>; signAndSendTransaction: (tx: unknown) => Promise<{ signature: string }> };
+      };
+      const connName = (connector?.name || "").toLowerCase();
+      const provider = connName.includes("bitget")
+        ? w.bitkeep?.solana || w.solana || w.phantom?.solana
+        : w.phantom?.solana || w.solana || w.bitkeep?.solana;
+      if (!provider) {
+        throw new Error("Solana wallet provider not detected (install Phantom or Bitget Wallet)");
+      }
+      const { PublicKey, TransactionMessage, VersionedTransaction, SystemProgram, Connection } = await import("@solana/web3.js");
+      const { publicKey } = await provider.connect();
+      const fromPub = new PublicKey(publicKey.toString());
+      const toPub = new PublicKey(q.depositAddress);
+      const lamports = Number(q.amountInUnits);
+      if (!Number.isFinite(lamports) || lamports <= 0) {
+        throw new Error("Invalid SOL transfer amount");
+      }
+      const conn = new Connection("https://solana-rpc.publicnode.com", "confirmed");
+      const { blockhash } = await conn.getLatestBlockhash("confirmed");
+      const msg = new TransactionMessage({
+        payerKey: fromPub,
+        recentBlockhash: blockhash,
+        instructions: [SystemProgram.transfer({ fromPubkey: fromPub, toPubkey: toPub, lamports })],
+      }).compileToV0Message();
+      const tx = new VersionedTransaction(msg);
+      const { signature } = await provider.signAndSendTransaction(tx);
+      setDepositTx(signature);
+      toast.push({ kind: "ok", title: `Sent ${amt} SOL to 1Click`, detail: `Solana tx: ${signature.slice(0, 10)}…${signature.slice(-6)}` });
+      await fetch("/api/routes/submit", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ txHash: signature, depositAddress: q.depositAddress }),
+      });
+      setSwapStatus("KNOWN_DEPOSIT_TX");
+    } catch (e) {
+      const m = (e as Error).message || "Solana transfer failed";
+      toast.push({ kind: "err", title: /rejected|denied|cancel/i.test(m) ? "Rejected in wallet" : "Solana send failed", detail: m.split("\n")[0].slice(0, 120) });
+    } finally {
+      setSending(false);
+    }
+  }
+
   async function submitManualOriginTx() {
     const clean = manualTx.trim();
     if (!clean || !q?.depositAddress) return;
@@ -728,6 +813,78 @@ function RoutesInner() {
       setAmt(String(Math.floor(totalWeth * 1e6) / 1e6));
     }
   }, [preset.id, targetMarketSpec.id, fromAsset, rhPosColl, rhCollWallet, supplyPoolId, amt, q?.depositAddress]);
+
+  async function executeLoanPayout(usdgAmt: number) {
+    const usdgTok = findTok("USDG", "Robinhood (hood)");
+    const outTok = findTok(loanOutAsset, loanOutChain);
+    if (!usdgTok || !outTok || !address || !loanOutRecipient.trim()) {
+      toast.push({ kind: "err", title: "Missing payout details", detail: "Select destination chain, asset, and recipient address." });
+      return;
+    }
+    setLoanOutBusy(true);
+    try {
+      if (chainId !== rhMainnet.id) {
+        const ok = await ensureWalletChain(rhMainnet, connector, switchChainAsync);
+        if (!ok) throw new Error("Switch wallet to Robinhood Chain (4663) to send USDG payout");
+      }
+      const cleanAmt = (Math.floor(usdgAmt * 1e6) / 1e6).toFixed(2);
+      const qRes = await fetch("/api/routes/quote", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          originAsset: usdgTok.assetId,
+          destinationAsset: outTok.assetId,
+          amount: cleanAmt,
+          recipient: loanOutRecipient.trim(),
+          refundTo: address,
+          slippageBps: 50,
+          execute: true,
+        }),
+      }).then((r) => r.json());
+      if (qRes.status !== "ok" || !qRes.depositAddress || !qRes.amountInUnits) {
+        throw new Error(qRes.reason || "1Click payout quote unavailable");
+      }
+      const dep = qRes.depositAddress as Address;
+      setLoanOutDep(dep);
+      setLoanOutStatus("PENDING_DEPOSIT");
+      const hash = await writeContractAsync({
+        address: DEPLOYMENTS.mainnet.debtAsset!,
+        abi: tokenAbi,
+        functionName: "transfer",
+        args: [dep, BigInt(qRes.amountInUnits)],
+        chainId: rhMainnet.id,
+      });
+      setLoanOutTx(hash);
+      setLengoTxHashes((prev) => [...prev, { label: `Payout ${cleanAmt} USDG → ${loanOutChain}`, hash }]);
+      toast.push({ kind: "ok", title: `Sent ${cleanAmt} USDG to 1Click`, detail: `Routing ${loanOutAsset} to ${loanOutChain}…`, hash });
+      await fetch("/api/routes/submit", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ txHash: hash, depositAddress: dep }),
+      });
+      setLoanOutStatus("KNOWN_DEPOSIT_TX");
+      const poll = setInterval(async () => {
+        try {
+          const st = await fetch(`/api/routes/status?depositAddress=${encodeURIComponent(dep)}`).then((r) => r.json());
+          if (st?.status) {
+            setLoanOutStatus(st.status);
+            const dHash = st?.swapDetails?.destinationChainTxHashes?.[0]?.hash;
+            if (dHash) setLoanOutDestTx(dHash);
+            if (st.status === "SUCCESS" || st.status === "FAILED" || st.status === "REFUNDED") {
+              clearInterval(poll);
+            }
+          }
+        } catch {
+          /* ignore */
+        }
+      }, 4500);
+    } catch (e) {
+      const m = (e as Error).message || "Payout failed";
+      toast.push({ kind: "err", title: /rejected|denied/i.test(m) ? "Rejected in wallet" : "Payout failed", detail: m.split("\n")[0].slice(0, 120) });
+    } finally {
+      setLoanOutBusy(false);
+    }
+  }
 
   async function wrapEthForCollateral(ethAmt: number) {
     if (!address || ethAmt <= 0) return;
@@ -1132,6 +1289,11 @@ function RoutesInner() {
                         {sending ? "Sending…" : `Send ${amt} ${fromAsset} from ${CHAIN_META[fromChain]?.short ?? fromChain} Wallet →`}
                       </button>
                     )}
+                    {execMode && state === "ok" && !!q?.depositAddress && !expired && fromChain === "Solana" && fromAsset === "SOL" && !depositTx && (
+                      <button type="button" className="btn btn-primary" disabled={sending} onClick={sendFromSolanaWallet}>
+                        {sending ? "Confirming in Wallet…" : `Send ${amt} SOL from Solana Wallet →`}
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -1183,13 +1345,15 @@ function RoutesInner() {
               </div>
             )}
 
-            {/* Step 2 & 3 Guided Action — Wrap Routed ETH -> WETH, Lock Collateral & Borrow USDG in LengoMarket */}
-            {preset.id === "collateral" && isConnected && swapStatus === "SUCCESS" && (
+            {/* Step 2 & 3 Guided Action — Wrap Routed ETH -> WETH, Lock Collateral & Borrow USDG (plus Auto-Payout on Cross-chain loan) */}
+            {(preset.id === "collateral" || preset.id === "loan") && isConnected && swapStatus === "SUCCESS" && (
               <div className={`${s.sim} bevel`} style={{ marginTop: 12, padding: 14, border: "1px solid var(--line2)", background: "var(--bg)" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                   <div>
                     <span style={{ display: "block", fontSize: 10, letterSpacing: "0.08em", color: "var(--lime)" }}>
-                      STEP 2 &amp; 3 · CREDIT {targetMarketSpec.collSymbol} COLLATERAL &amp; BORROW USDG ON LENGOMARKET (RH 4663)
+                      {preset.id === "loan"
+                        ? `LOCK ${targetMarketSpec.collSymbol}, BORROW USDG & PAYOUT TO ${loanOutChain.toUpperCase()} (${loanOutAsset})`
+                        : `CREDIT ${targetMarketSpec.collSymbol} COLLATERAL & BORROW USDG ON LENGOMARKET (RH 4663)`}
                     </span>
                     <small style={{ fontFamily: "var(--mono)", fontSize: 11.5, color: "var(--tx2)" }}>
                       RH ETH: <b>{rhNativeEth.toFixed(4)} ETH</b> · RH WETH: <b>{rhCollWallet.toFixed(4)} WETH</b> · Locked: <b>{rhPosColl.toFixed(4)} WETH</b>
@@ -1218,7 +1382,16 @@ function RoutesInner() {
                       >
                         {lengoTx.busy ? "Confirming…" : `Lock ${depositReadyAmt.toFixed(4)} ${targetMarketSpec.collSymbol} Collateral →`}
                       </button>
-                    ) : rhPosColl > 0 && suggestedBorrowUsd >= 0.05 ? (
+                    ) : preset.id === "loan" && rhPosDebt >= 0.1 && rhUsdgWallet >= 0.1 && !loanOutTx ? (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={loanOutBusy || !loanOutRecipient.trim()}
+                        onClick={() => executeLoanPayout(Math.min(rhUsdgWallet, rhPosDebt))}
+                      >
+                        {loanOutBusy ? "Routing Payout…" : `Send ${Math.min(rhUsdgWallet, rhPosDebt).toFixed(2)} USDG → ${loanOutChain} ${loanOutAsset} →`}
+                      </button>
+                    ) : rhPosColl > 0 && suggestedBorrowUsd >= 0.05 && !loanOutTx ? (
                       <button
                         type="button"
                         className="btn btn-primary"
@@ -1233,6 +1406,21 @@ function RoutesInner() {
                     </Link>
                   </div>
                 </div>
+                {preset.id === "loan" && loanOutDep && (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 14, fontSize: 11, fontFamily: "var(--mono)", color: "var(--tx2)", marginTop: 10, paddingTop: 8, borderTop: "1px dashed var(--line2)" }}>
+                    <span>
+                      Payout Solver: <b style={{ color: "var(--lime)" }}>{fmtSwapStatus(loanOutStatus)}</b>
+                    </span>
+                    <a href={`https://explorer.near-intents.org/transactions/${loanOutDep}`} target="_blank" rel="noreferrer">
+                      1Click Payout ↗
+                    </a>
+                    {loanOutDestTx && (
+                      <a href={`${CHAIN_META[loanOutChain]?.explorerTx ?? ""}${loanOutDestTx}`} target="_blank" rel="noreferrer" style={{ color: "var(--lime)" }}>
+                        {loanOutChain} {loanOutAsset} tx ↗
+                      </a>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
@@ -1815,6 +2003,42 @@ function RoutesInner() {
               <div className={s.fTop}><span>Refund · {CHAIN_META[fromChain]?.short ?? fromChain}</span><span>{execMode ? "required (live)" : "optional"}</span></div>
               <input className={r.addr} placeholder={execMode ? `Your ${fromChain} address` : `Optional (${fromChain} preview)`} value={refundTo} onChange={(e) => setRefundTo(e.target.value)} />
             </label>
+            {preset.id === "loan" && (
+              <>
+                <div className={s.field} style={{ padding: "11px 14px" }}>
+                  <div className={s.fTop}>
+                    <span>Final Payout · {loanOutAsset}</span>
+                    <select
+                      value={loanOutChain}
+                      onChange={(e) => setLoanOutChain(e.target.value)}
+                      aria-label="Final payout chain"
+                      className={r.sel}
+                    >
+                      {["Base", "Solana", "Arbitrum", "Optimism", "Polygon", "BNB Chain", "Ethereum"].map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className={r.fieldPills} style={{ marginTop: 8, paddingTop: 0, borderTop: 0 }}>
+                    {["USDC", "USDT", "DAI"].map((sym) => (
+                      <button
+                        key={sym}
+                        type="button"
+                        className={`${r.pill} ${loanOutAsset === sym ? r.pillOn : ""}`}
+                        onClick={() => setLoanOutAsset(sym)}
+                      >
+                        <TokenIcon sym={sym} size={13} />
+                        {sym}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <label className={s.field} style={{ padding: "11px 14px" }}>
+                  <div className={s.fTop}><span>Payout Recipient · {loanOutChain}</span><span>required</span></div>
+                  <input className={r.addr} placeholder={`Your ${loanOutChain} address`} value={loanOutRecipient} onChange={(e) => setLoanOutRecipient(e.target.value)} />
+                </label>
+              </>
+            )}
             <div className={s.sim} style={{ padding: "2px 0", gap: 6 }}>
               <div><span>Slippage limit</span><b>0.5%</b></div>
               <div><span>Mode</span><b>{execMode ? "Live" : "Preview"}</b></div>
