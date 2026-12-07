@@ -1,12 +1,13 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pair } from "../../TokenIcon";
 import s from "../trade.module.css";
 import p from "./positions.module.css";
 import { usePortfolio, type MarketHealthRow } from "@/lib/usePortfolio";
 import { useHarmonicSessions } from "@/lib/useHarmonicSession";
 import { addrUrl } from "@/lib/chain";
+import { useToast } from "../../Toaster";
 
 const usd = (n: number, d = 2) =>
   "$" + n.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -24,9 +25,67 @@ type FilterTab = "All" | "My Positions" | "Crypto" | "RWA Stocks";
 
 export default function PositionsPage() {
   const P = usePortfolio();
+  const toast = useToast();
   const { sessions: harmonicSessions } = useHarmonicSessions();
   const [tab, setTab] = useState<FilterTab>("All");
   const [shockPct, setShockPct] = useState<number>(0); // 0, -15, -30, -45
+  const [alertHf, setAlertHf] = useState<string>("1.30");
+  const [tgChatId, setTgChatId] = useState<string>("");
+  const [alertEnabled, setAlertEnabled] = useState<boolean>(true);
+  const [alertSaving, setAlertSaving] = useState<boolean>(false);
+  const [botReady, setBotReady] = useState<boolean>(true);
+
+  useEffect(() => {
+    if (!P.address) return;
+    const loadAlert = () =>
+      fetch(`/api/alerts?account=${P.address}`)
+        .then((r) => r.json())
+        .then((j) => {
+          if (typeof j.botConfigured === "boolean") setBotReady(j.botConfigured);
+          if (j.alert) {
+            setAlertHf(Number(j.alert.hfThreshold).toFixed(2));
+            setTgChatId(j.alert.telegramChatId || "");
+            setAlertEnabled(Boolean(j.alert.enabled));
+          }
+        })
+        .catch(() => {});
+    loadAlert();
+    const onFocus = () => loadAlert();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [P.address]);
+
+  async function saveAlert(sendTest = false) {
+    if (!P.address) return;
+    setAlertSaving(true);
+    try {
+      const res = await fetch("/api/alerts", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          account: P.address,
+          hfThreshold: parseFloat(alertHf) || 1.3,
+          telegramChatId: tgChatId,
+          enabled: alertEnabled,
+          test: sendTest,
+        }),
+      });
+      const j = await res.json();
+      if (!res.ok || !j.ok) {
+        toast.push({ kind: "err", title: "Alert error", detail: j.error || "Failed to save alert" });
+      } else {
+        toast.push({
+          kind: "ok",
+          title: sendTest ? "Test alert sent to Telegram ✓" : "Position alert saved ✓",
+          detail: `Triggers at HF ≤ ${(parseFloat(alertHf) || 1.3).toFixed(2)}`,
+        });
+      }
+    } catch (e) {
+      toast.push({ kind: "err", title: "Alert error", detail: (e as Error).message });
+    } finally {
+      setAlertSaving(false);
+    }
+  }
 
   const applyShock = (r: MarketHealthRow) => {
     const mult = 1 + shockPct / 100;
@@ -356,6 +415,86 @@ export default function PositionsPage() {
           })}
         </div>
       )}
+
+      {/* Position Health Alerts (Telegram & In-App) */}
+      <section className={`${p.card} bevel`} style={{ marginTop: 18 }}>
+        <div className={p.cHead}>
+          <div>
+            <h3>Position Health Alerts · Telegram &amp; In-App</h3>
+            <small>
+              Get notified on Telegram whenever your Health Factor drops to your chosen threshold, with 1-click cross-chain Repay &amp; Top-Up buttons.
+            </small>
+          </div>
+          <div className={p.tags}>
+            <em style={alertEnabled ? { color: "var(--lime)", borderColor: "rgba(201,242,122,.4)" } : undefined}>
+              {alertEnabled ? "● Active" : "Paused"}
+            </em>
+            {!botReady && <em className={s.warn}>Set TELEGRAM_BOT_TOKEN</em>}
+          </div>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12, padding: "0 2px" }}>
+          <label className={s.field} style={{ padding: "10px 12px" }}>
+            <div className={s.fTop}>
+              <span>HF Alert Threshold</span>
+              <span>min 1.05</span>
+            </div>
+            <div className={s.fRow} style={{ marginTop: 6 }}>
+              <input
+                inputMode="decimal"
+                value={alertHf}
+                onChange={(e) => setAlertHf(e.target.value.replace(/[^0-9.]/g, ""))}
+                placeholder="1.30"
+              />
+              {["1.15", "1.30", "1.50"].map((presetVal) => (
+                <button key={presetVal} type="button" onClick={() => setAlertHf(presetVal)}>
+                  {presetVal}
+                </button>
+              ))}
+            </div>
+          </label>
+          <label className={s.field} style={{ padding: "10px 12px" }}>
+            <div className={s.fTop}>
+              <span>Telegram Connection</span>
+              {P.address ? (
+                <a
+                  href={`https://t.me/LengoAlertsBot?start=${P.address.toLowerCase()}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{ color: "var(--lime)" }}
+                >
+                  1-Click Connect @LengoAlertsBot ↗
+                </a>
+              ) : (
+                <span>Connect wallet first</span>
+              )}
+            </div>
+            <input
+              value={tgChatId}
+              onChange={(e) => setTgChatId(e.target.value.trim())}
+              placeholder="Click 1-Click Connect above (or paste Chat ID)"
+              style={{ width: "100%", background: "none", border: 0, outline: 0, fontFamily: "var(--mono)", fontSize: 13, marginTop: 8, color: "var(--tx)" }}
+            />
+          </label>
+        </div>
+        <div className={p.cFoot}>
+          <span>
+            {P.isConnected
+              ? `Monitoring ${P.address?.slice(0, 6)}…${P.address?.slice(-4)} across all 7 isolated markets`
+              : "Connect wallet to configure Telegram & In-App alerts"}
+          </span>
+          <div className={p.actions}>
+            <button type="button" onClick={() => setAlertEnabled((v) => !v)} disabled={!P.isConnected || alertSaving}>
+              {alertEnabled ? "Disable" : "Enable"}
+            </button>
+            <button type="button" onClick={() => saveAlert(false)} disabled={!P.isConnected || alertSaving}>
+              {alertSaving ? "Saving…" : "Save Alert"}
+            </button>
+            <button type="button" className={p.actPrimary} onClick={() => saveAlert(true)} disabled={!P.isConnected || alertSaving || !tgChatId}>
+              {alertSaving ? "Sending…" : "Send Test Alert →"}
+            </button>
+          </div>
+        </div>
+      </section>
     </>
   );
 }
