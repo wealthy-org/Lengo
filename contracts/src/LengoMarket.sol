@@ -80,6 +80,7 @@ contract LengoMarket is ReentrancyGuard {
     error NotGuardian();
     error InvalidParams();
     error RescueLimitExceeded();
+    error UnsupportedToken();
 
     struct Params {
         address collateral; address debtAsset; address oracle;
@@ -187,6 +188,15 @@ contract LengoMarket is ReentrancyGuard {
         if (_debtValue(d, true) * WAD > _collValue(positions[a].collateral, true) * maxLtv) revert ExceedsMaxLtv();
     }
 
+    /// @dev Pulls exactly `amount` and reverts if the market receives anything else, so fee-on-transfer
+    /// tokens can never be credited for more than arrived (Kann Audits L-04). Rebasing tokens are out of
+    /// scope by listing policy; see the docs.
+    function _pullExact(IERC20 token, address from, uint256 amount) internal {
+        uint256 before = token.balanceOf(address(this));
+        token.safeTransferFrom(from, address(this), amount);
+        if (token.balanceOf(address(this)) - before != amount) revert UnsupportedToken();
+    }
+
     // ---------------------------------------------------------------- borrower
 
     /// @notice Adds collateral. While the market is paused or the collateral cap is full, a borrower with
@@ -208,7 +218,7 @@ contract LengoMarket is ReentrancyGuard {
         }
         positions[msg.sender].collateral += assets;
         totalCollateral += assets;
-        collateral.safeTransferFrom(msg.sender, address(this), assets);
+        _pullExact(collateral, msg.sender, assets);
         emit CollateralDeposited(msg.sender, assets);
     }
 
@@ -254,7 +264,7 @@ contract LengoMarket is ReentrancyGuard {
         p.debtShares -= shares;
         totalDebtShares -= shares;
         idle += paid;
-        debtAsset.safeTransferFrom(payer, address(this), paid);
+        _pullExact(debtAsset, payer, paid);
         emit Repaid(payer, account, paid, shares);
     }
 
@@ -280,7 +290,7 @@ contract LengoMarket is ReentrancyGuard {
         supplyShares[msg.sender] += shares;
         totalSupplyShares += shares;
         idle += assets;
-        debtAsset.safeTransferFrom(msg.sender, address(this), assets);
+        _pullExact(debtAsset, msg.sender, assets);
         emit Supplied(msg.sender, assets, shares);
     }
 

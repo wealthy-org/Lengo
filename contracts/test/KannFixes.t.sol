@@ -23,6 +23,19 @@ contract WrongScaleOracle {
     function getPrice(address) external view returns (uint256, uint256) { return (1e18, block.timestamp); }
 }
 
+/// @dev Takes a 1% fee on every transfer.
+contract FeeOnTransferToken is MockERC20 {
+    constructor() MockERC20("Fee Token", "FEE", 18) {}
+    function _update(address from, address to, uint256 value) internal override {
+        if (from != address(0) && to != address(0)) {
+            uint256 fee = value / 100;
+            super._update(from, address(0xFEE), fee);
+            value -= fee;
+        }
+        super._update(from, to, value);
+    }
+}
+
 /// @notice Regression tests for the Kann Audits findings (Kann-Audits/Lengo-Audit, baseline b41ee4c).
 contract KannFixesTest is Test {
     MockERC20 weth;
@@ -192,5 +205,28 @@ contract KannFixesTest is Test {
         _openLoan();
         ethFeed.update(1, block.timestamp - (MAX_AGE + 1));
         vm.prank(liq); vm.expectRevert(LengoMarket.StalePrice.selector); m.liquidate(bob, type(uint256).max);
+    }
+
+    // ------------------------------------------------------------ L-04 (#17)
+
+    function test_L04_feeOnTransferCollateralRejected() public {
+        FeeOnTransferToken fee = new FeeOnTransferToken();
+        oracle.setFeed(address(fee), address(ethFeed), 90_000);
+        LengoMarket fm = new LengoMarket(LengoMarket.Params({
+            collateral: address(fee), debtAsset: address(usdg), oracle: address(oracle),
+            maxLtv: 0.6e18, liqThreshold: 0.75e18, liqBonus: 0.05e18, closeFactor: 0.5e18, aprWad: 0.08e18, maxOracleAge: MAX_AGE
+        }));
+        fee.mint(bob, 1 ether);
+        vm.startPrank(bob);
+        fee.approve(address(fm), type(uint256).max);
+        vm.expectRevert(LengoMarket.UnsupportedToken.selector);
+        fm.depositCollateral(1 ether);
+        vm.stopPrank();
+    }
+
+    function test_L04_standardTokensUnaffected() public {
+        _openLoan();
+        vm.prank(bob); m.repay(type(uint256).max);
+        assertEq(m.debtOf(bob), 0);
     }
 }
