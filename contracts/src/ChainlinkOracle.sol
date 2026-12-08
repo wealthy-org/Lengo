@@ -14,7 +14,8 @@ interface AggregatorV3Interface {
 
 /// @title ChainlinkOracle
 /// @notice Keeperless Mainnet oracle adapter reading official Chainlink EACAggregatorProxy feeds on Robinhood Chain (4663).
-/// Zero keeper wallet, zero daily gas cost, zero manual price overrides.
+/// No keeper wallet and no price-push function. The owner (a 48h TimelockController on mainnet) can
+/// reconfigure feeds via setFeed / setFixedPeg; every price is normalized to 8 decimals (IPriceOracle).
 contract ChainlinkOracle is Ownable2Step, IPriceOracle {
     struct FeedConfig {
         AggregatorV3Interface feed; // Chainlink proxy (address(0) if using canonical peg)
@@ -31,6 +32,11 @@ contract ChainlinkOracle is Ownable2Step, IPriceOracle {
     error InvalidConfig();
 
     constructor(address owner_) Ownable(owner_) {}
+
+    /// @inheritdoc IPriceOracle
+    function priceDecimals() external pure returns (uint8) {
+        return 8;
+    }
 
     /// @notice Connects an asset to an official Chainlink AggregatorV3Interface proxy.
     function setFeed(address asset, address feed, uint64 maxStaleness) external onlyOwner {
@@ -72,6 +78,11 @@ contract ChainlinkOracle is Ownable2Step, IPriceOracle {
 
         (uint80 roundId, int256 answer, , uint256 at, uint80 answeredInRound) = cfg.feed.latestRoundData();
         if (answer <= 0 || at == 0 || answeredInRound < roundId) {
+            return (0, 0);
+        }
+        // Re-check feed precision on every read: if the proxy's decimals ever change from the
+        // value cached at configuration, refuse to quote rather than mis-scale (Kann Audits L-03).
+        if (cfg.feed.decimals() != cfg.feedDecimals) {
             return (0, 0);
         }
 

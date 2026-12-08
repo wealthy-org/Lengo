@@ -95,6 +95,8 @@ contract LengoMarket is ReentrancyGuard {
                 || p.closeFactor == 0 || p.closeFactor > WAD || p.maxOracleAge == 0 || p.liqBonus > MAX_LIQ_BONUS
                 || p.liqThreshold.mulDiv(WAD + p.liqBonus, WAD, Math.Rounding.Ceil) >= WAD
         ) revert InvalidParams();
+        // Both asset prices must share the 8-decimal USD unit (Kann Audits L-03).
+        if (IPriceOracle(p.oracle).priceDecimals() != 8) revert InvalidParams();
         collateral = IERC20(p.collateral);
         debtAsset = IERC20(p.debtAsset);
         oracle = IPriceOracle(p.oracle);

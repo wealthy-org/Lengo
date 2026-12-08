@@ -6,6 +6,23 @@ import {ChainlinkOracle} from "../src/ChainlinkOracle.sol";
 import {LengoMarket} from "../src/LengoMarket.sol";
 import {MockAggregator, MockERC20} from "./LengoMainnet.t.sol";
 
+/// @dev Chainlink-style feed whose reported decimals can change after configuration.
+contract MutableDecimalsFeed {
+    uint8 public decimals;
+    int256 public answer;
+    uint256 public updatedAt;
+    constructor(uint8 d, int256 a) { decimals = d; answer = a; updatedAt = block.timestamp; }
+    function setDecimals(uint8 d) external { decimals = d; }
+    function latestRoundData() external view returns (uint80, int256, uint256, uint256, uint80) {
+        return (1, answer, updatedAt, updatedAt, 1);
+    }
+}
+
+contract WrongScaleOracle {
+    function priceDecimals() external pure returns (uint8) { return 18; }
+    function getPrice(address) external view returns (uint256, uint256) { return (1e18, block.timestamp); }
+}
+
 /// @notice Regression tests for the Kann Audits findings (Kann-Audits/Lengo-Audit, baseline b41ee4c).
 contract KannFixesTest is Test {
     MockERC20 weth;
@@ -83,5 +100,30 @@ contract KannFixesTest is Test {
         _market(0.80e18, 0.88e18, 0.05e18, 0.5e18, 7_200);  // USDe
         _market(0.50e18, 0.65e18, 0.05e18, 0.5e18, 90_000); // NVDA / TSLA
         _market(0.55e18, 0.70e18, 0.05e18, 0.5e18, 90_000); // AAPL
+    }
+
+    // ------------------------------------------------------------ L-03 (#16)
+
+    function test_L03_oracleDeclaresEightDecimals() public view {
+        assertEq(oracle.priceDecimals(), 8);
+    }
+
+    function test_L03_marketRejectsOracleWithOtherScale() public {
+        WrongScaleOracle bad = new WrongScaleOracle();
+        vm.expectRevert(LengoMarket.InvalidParams.selector);
+        new LengoMarket(LengoMarket.Params({
+            collateral: address(weth), debtAsset: address(usdg), oracle: address(bad),
+            maxLtv: 0.6e18, liqThreshold: 0.75e18, liqBonus: 0.05e18, closeFactor: 0.5e18, aprWad: 0.08e18, maxOracleAge: MAX_AGE
+        }));
+    }
+
+    function test_L03_feedDecimalChangeStopsQuoting() public {
+        MutableDecimalsFeed f = new MutableDecimalsFeed(18, 2_000e18);
+        oracle.setFeed(address(0xF00D), address(f), 7_200);
+        (uint256 p, uint256 at) = oracle.getPrice(address(0xF00D));
+        assertEq(p, 2_000e8); assertEq(at, block.timestamp);
+        f.setDecimals(8); // proxy now reports a different precision than cached
+        (p, at) = oracle.getPrice(address(0xF00D));
+        assertEq(p, 0); assertEq(at, 0);
     }
 }

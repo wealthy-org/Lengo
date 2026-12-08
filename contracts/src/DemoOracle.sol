@@ -13,6 +13,10 @@ contract DemoOracle is Ownable {
 
     constructor(address owner_) Ownable(owner_) {}
 
+    function priceDecimals() external pure returns (uint8) {
+        return 8;
+    }
+
     function setPrice(address asset, uint256 price, bool demoOverride) external onlyOwner {
         require(price > 0, "price=0");
         prices[asset] = Price(price, block.timestamp);
