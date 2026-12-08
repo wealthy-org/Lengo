@@ -126,4 +126,47 @@ contract KannFixesTest is Test {
         (p, at) = oracle.getPrice(address(0xF00D));
         assertEq(p, 0); assertEq(at, 0);
     }
+
+    // ------------------------------------------------------------ L-05 (#13)
+
+    function _openLoan() internal {
+        vm.startPrank(bob); m.depositCollateral(1 ether); m.borrow(1_000e6); vm.stopPrank(); // LTV 50%
+    }
+
+    function test_L05_borrowerCanTopUpWhilePaused() public {
+        _openLoan();
+        ethFeed.update(1_500e8, block.timestamp); // LTV 66.7%, above maxLtv 60%
+        m.setPaused(true);
+        // 1,000 / 0.6 = $1,666.67 of collateral restores maxLtv: 1.1111 WETH at $1,500
+        vm.prank(bob); m.depositCollateral(0.1 ether);
+        (uint256 coll,,,,) = m.getPosition(bob);
+        assertEq(coll, 1.1 ether);
+    }
+
+    function test_L05_rescueCannotCreateBorrowRoom() public {
+        _openLoan();
+        ethFeed.update(1_500e8, block.timestamp);
+        m.setPaused(true);
+        vm.prank(bob); vm.expectRevert(LengoMarket.RescueLimitExceeded.selector); m.depositCollateral(0.2 ether);
+    }
+
+    function test_L05_capFullStillAllowsBoundedTopUp() public {
+        _openLoan();
+        m.setCaps(1 ether, type(uint256).max); // cap now full
+        ethFeed.update(1_500e8, block.timestamp);
+        vm.prank(bob); m.depositCollateral(0.1 ether);
+        assertEq(m.totalCollateral(), 1.1 ether);
+    }
+
+    function test_L05_newDepositorsStillBlocked() public {
+        m.setPaused(true);
+        address eve = address(0xE7E);
+        weth.mint(eve, 1 ether);
+        vm.startPrank(eve); weth.approve(address(m), type(uint256).max);
+        vm.expectRevert(LengoMarket.MarketPaused.selector); m.depositCollateral(1 ether);
+        vm.stopPrank();
+        m.setPaused(false);
+        m.setCaps(0, type(uint256).max);
+        vm.prank(eve); vm.expectRevert(LengoMarket.CapExceeded.selector); m.depositCollateral(1 ether);
+    }
 }

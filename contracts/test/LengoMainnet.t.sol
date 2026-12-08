@@ -155,9 +155,10 @@ contract LengoMainnetTest is Test {
         vm.prank(owner);
         m.setPaused(true);
 
-        // New risk is blocked
+        // New risk is blocked. A borrower with debt may only top up toward maxLtv (Kann L-05);
+        // this healthy position is already below maxLtv, so any extra collateral is refused.
         vm.startPrank(user);
-        vm.expectRevert(LengoMarket.MarketPaused.selector);
+        vm.expectRevert(LengoMarket.RescueLimitExceeded.selector);
         m.depositCollateral(1 ether);
         vm.expectRevert(LengoMarket.MarketPaused.selector);
         m.borrow(100e6);

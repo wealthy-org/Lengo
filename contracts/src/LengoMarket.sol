@@ -79,6 +79,7 @@ contract LengoMarket is ReentrancyGuard {
     error CapExceeded();
     error NotGuardian();
     error InvalidParams();
+    error RescueLimitExceeded();
 
     struct Params {
         address collateral; address debtAsset; address oracle;
@@ -188,10 +189,23 @@ contract LengoMarket is ReentrancyGuard {
 
     // ---------------------------------------------------------------- borrower
 
+    /// @notice Adds collateral. While the market is paused or the collateral cap is full, a borrower with
+    /// outstanding debt may still top up (rescue deposit, Kann Audits L-05), but only up to the amount that
+    /// brings the position back to maxLtv: the deposit can restore health but never creates new borrowing room.
     function depositCollateral(uint256 assets) external nonReentrant {
-        if (paused) revert MarketPaused();
         if (assets == 0) revert ZeroAmount();
-        if (totalCollateral + assets > collateralCap) revert CapExceeded();
+        bool overCap = totalCollateral + assets > collateralCap;
+        if (paused || overCap) {
+            accrue();
+            uint256 d = debtOf(msg.sender);
+            if (d == 0) {
+                if (paused) revert MarketPaused();
+                revert CapExceeded();
+            }
+            uint256 newColl = positions[msg.sender].collateral + assets;
+            // after the deposit LTV must still be >= maxLtv (fresh prices required)
+            if (_collValue(newColl, true) * maxLtv > _debtValue(d, true) * WAD) revert RescueLimitExceeded();
+        }
         positions[msg.sender].collateral += assets;
         totalCollateral += assets;
         collateral.safeTransferFrom(msg.sender, address(this), assets);
