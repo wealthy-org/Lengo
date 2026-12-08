@@ -39,7 +39,8 @@ const EVM_CHAINS = new Set(["eth", "base", "arb", "hood", "op", "pol", "bsc", "a
 
 // Safe format-valid preview fixtures used ONLY when dry:true (never used when execute:true)
 const PREVIEW_FIXTURES: Record<string, string> = {
-  evm: "0x000000000000000000000000000000000000dEaD",
+  // 1Click rejects the 0x…dEaD burn address as "recipient is not valid", so use a neutral placeholder.
+  evm: "0x1111111111111111111111111111111111111111",
   sol: "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU",
   btc: "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
   zec: "t1HxutHFt2Sejz7fs92wFVAbsFM7NDjsBG6",
