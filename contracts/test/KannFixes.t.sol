@@ -169,4 +169,28 @@ contract KannFixesTest is Test {
         m.setCaps(0, type(uint256).max);
         vm.prank(eve); vm.expectRevert(LengoMarket.CapExceeded.selector); m.depositCollateral(1 ether);
     }
+
+    // ------------------------------------------------------------ L-02 (#15)
+
+    function test_L02_dustCollateralStillSettlesBadDebt() public {
+        _openLoan(); // 1 WETH, 1,000 USDG debt
+        // collateral becomes worth less than one micro-USDG: the covered repay amount rounds to zero
+        ethFeed.update(1, block.timestamp);
+        uint256 liqUsdgBefore = usdg.balanceOf(liq);
+        vm.prank(liq);
+        (uint256 repaid, uint256 seized) = m.liquidate(bob, type(uint256).max);
+        assertEq(repaid, 0);
+        assertEq(seized, 1 ether);
+        assertEq(usdg.balanceOf(liq), liqUsdgBefore, "liquidator pays nothing for dust");
+        (uint256 coll, uint256 debt,,,) = m.getPosition(bob);
+        assertEq(coll, 0);
+        assertEq(debt, 0, "unrecoverable debt written off");
+        assertEq(m.totalDebtShares(), 0);
+    }
+
+    function test_L02_dustPathNeedsFreshPrice() public {
+        _openLoan();
+        ethFeed.update(1, block.timestamp - (MAX_AGE + 1));
+        vm.prank(liq); vm.expectRevert(LengoMarket.StalePrice.selector); m.liquidate(bob, type(uint256).max);
+    }
 }

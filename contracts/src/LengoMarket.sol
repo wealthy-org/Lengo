@@ -317,7 +317,10 @@ contract LengoMarket is ReentrancyGuard {
             repaid = seized.mulDiv(pc, 10 ** collDec).mulDiv(WAD, WAD + liqBonus).mulDiv(10 ** debtDec, pd, Math.Rounding.Ceil);
             if (repaid > debt) repaid = debt;
         }
-        _repay(msg.sender, borrower, repaid);
+        // Dust settlement (Kann Audits L-02): when the remaining collateral is worth less than one unit of
+        // the debt asset at fresh prices, `repaid` rounds to zero. The collateral is then seized for nothing
+        // and the unrecoverable debt is written off below, instead of reverting and leaving it stuck.
+        if (repaid > 0) _repay(msg.sender, borrower, repaid);
         p.collateral -= seized;
         totalCollateral -= seized;
         collateral.safeTransfer(msg.sender, seized);
