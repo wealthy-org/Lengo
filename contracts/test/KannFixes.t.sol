@@ -65,4 +65,23 @@ contract KannFixesTest is Test {
         ethFeed.update(2_000e8, block.timestamp);
         vm.prank(bob); m.borrow(100e6);
     }
+
+    // ------------------------------------------------------------ I-04 (#18)
+
+    function test_I04_rejectsOutOfRangeParams() public {
+        vm.expectRevert(LengoMarket.InvalidParams.selector); _market(0.6e18, 0.75e18, 0.05e18, 0, MAX_AGE);          // close factor 0
+        vm.expectRevert(LengoMarket.InvalidParams.selector); _market(0.6e18, 0.75e18, 0.05e18, 1e18 + 1, MAX_AGE);   // close factor > 100%
+        vm.expectRevert(LengoMarket.InvalidParams.selector); _market(0.6e18, 0.75e18, 0.05e18, 0.5e18, 0);           // oracle age 0
+        vm.expectRevert(LengoMarket.InvalidParams.selector); _market(0.6e18, 0.75e18, 0.21e18, 0.5e18, MAX_AGE);     // bonus > 20%
+        vm.expectRevert(LengoMarket.InvalidParams.selector); _market(0.9e18, 0.96e18, 0.05e18, 0.5e18, MAX_AGE);     // LT * 1.05 >= 1
+        vm.expectRevert(LengoMarket.InvalidParams.selector); _market(0.75e18, 0.75e18, 0.05e18, 0.5e18, MAX_AGE);    // LTV == LT
+    }
+
+    function test_I04_acceptsEveryDeployedMainnetConfig() public {
+        _market(0.60e18, 0.75e18, 0.05e18, 0.5e18, 7_200);  // WETH
+        _market(0.65e18, 0.78e18, 0.05e18, 0.5e18, 90_000); // cbBTC / WBTC
+        _market(0.80e18, 0.88e18, 0.05e18, 0.5e18, 7_200);  // USDe
+        _market(0.50e18, 0.65e18, 0.05e18, 0.5e18, 90_000); // NVDA / TSLA
+        _market(0.55e18, 0.70e18, 0.05e18, 0.5e18, 90_000); // AAPL
+    }
 }

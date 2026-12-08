@@ -22,6 +22,7 @@ contract LengoMarket is ReentrancyGuard {
     uint256 internal constant YEAR = 365 days;
     uint256 internal constant VIRTUAL_SHARES = 1e6; // inflation-attack offset
     uint256 internal constant VIRTUAL_ASSETS = 1;
+    uint256 internal constant MAX_LIQ_BONUS = 0.20e18; // upper bound on the liquidator bonus
 
     IERC20 public immutable collateral;
     IERC20 public immutable debtAsset;
@@ -77,6 +78,7 @@ contract LengoMarket is ReentrancyGuard {
     error MarketPaused();
     error CapExceeded();
     error NotGuardian();
+    error InvalidParams();
 
     struct Params {
         address collateral; address debtAsset; address oracle;
@@ -84,7 +86,15 @@ contract LengoMarket is ReentrancyGuard {
     }
 
     constructor(Params memory p) {
-        require(p.maxLtv < p.liqThreshold && p.liqThreshold < WAD, "params");
+        // Risk parameters are immutable, so bound them here (Kann Audits I-04):
+        // - LTV below liquidation threshold, threshold below 100%
+        // - close factor in (0, 100%], positive oracle age, bonus at most MAX_LIQ_BONUS
+        // - liqThreshold * (1 + bonus) < 1, so a partial liquidation near HF = 1 improves health
+        if (
+            p.maxLtv == 0 || p.maxLtv >= p.liqThreshold || p.liqThreshold >= WAD
+                || p.closeFactor == 0 || p.closeFactor > WAD || p.maxOracleAge == 0 || p.liqBonus > MAX_LIQ_BONUS
+                || p.liqThreshold.mulDiv(WAD + p.liqBonus, WAD, Math.Rounding.Ceil) >= WAD
+        ) revert InvalidParams();
         collateral = IERC20(p.collateral);
         debtAsset = IERC20(p.debtAsset);
         oracle = IPriceOracle(p.oracle);
