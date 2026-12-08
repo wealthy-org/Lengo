@@ -1,18 +1,74 @@
-# Lengo — Mainnet Beta & Release Handoff
+# Lengo — Mainnet Beta Handoff
 
-Cross-chain lending on **Robinhood Chain Mainnet (chain 4663)** (`WETH / USDG` + keeperless `ChainlinkOracle`, plus 6 isolated seeding markets) and **RH Testnet (chain 46630)**, integrated with **NEAR Intents 1Click** cross-chain routing (`Preview` & `Live` modes).
+Cross-chain lending on **Robinhood Chain Mainnet (chain 4663)**: 7 isolated markets against `USDG`, priced by a Chainlink adapter, with cross-chain collateral, payouts and repayment through **NEAR Intents 1Click**. The testnet (46630) release package is kept as an appendix at the end.
 
 | | |
 |---|---|
 | Public app | https://lengoapp.tech |
 | Repository | https://github.com/wealthy-org/Lengo |
-| Mainnet Explorer | https://robinhoodchain.blockscout.com |
-| Testnet Explorer | https://explorer.testnet.chain.robinhood.com |
-| Testnet Oracle keeper | https://lengo-keeper.deploy-wealthy.workers.dev |
+| Mainnet explorer | https://robinhoodchain.blockscout.com |
+| Mainnet proofs | [docs/MAINNET_LOAN_PROOFS.md](MAINNET_LOAN_PROOFS.md) and https://lengoapp.tech/receipts |
+| Audit scope | [contracts/AUDIT_SCOPE.md](../contracts/AUDIT_SCOPE.md) |
 
-`lengo.vercel.app` belongs to another project — always use **https://lengoapp.tech**.
+`lengo.vercel.app` belongs to another project; always use **https://lengoapp.tech**.
 
-## 1. Deployment manifest — RH testnet 46630
+## 1. Mainnet contracts (4663)
+
+Addresses and per-market parameters: [README](../README.md#deployed-contracts-robinhood-chain-mainnet-4663), `contracts/deployments/4663.json` and `contracts/deployments/4663-markets.json`. Start block `122296154`.
+
+| Role | Holder |
+|---|---|
+| `ChainlinkOracle` owner | `TimelockController` `0x5C0B61b5419edF0b79E35B4A6D8ADbBfab20493A`, 48 h delay |
+| Timelock proposers / executors | EOAs `0x9178B573219C55586BbAf51Ecb24ACfb27BB7681` (deployer) and `0xb91E596EF3E1855df77bC34b2d094eF8704bB5AE`; either can act alone after the delay; no external admin (the Timelock administers itself) |
+| Market guardian (pause, caps; cannot move funds) | deployer EOA `0x9178…7681` on every market |
+
+Checked onchain on 2026-12-08. Not a multisig yet; moving the Timelock signers and the guardians to a multisig is the next step.
+
+## 2. Security reviews
+
+| Review | Status |
+|---|---|
+| HEY Research Lab (independent review, not a formal audit), 26 Nov | Disclosed in `/docs`. L-2 and M-1 fixed onchain via `RemediateHeyReview.s.sol` (broadcast in `contracts/broadcast/RemediateHeyReview.s.sol/4663/`). |
+| Kann Audits (`Kann-Audits/Lengo-Audit`, private), baseline `b41ee4c` | 9 findings, 0 critical, 0 high. Fixes for M-01, L-02, L-03, L-04, L-05, I-04 under review in Kann-Audits/Lengo-Audit#19 and the identical [#1](https://github.com/wealthy-org/Lengo/pull/1). M-03, L-06, I-01 acknowledged. |
+
+Wording rule from both reviewers: never call Lengo "audited". Use "independent security review by …".
+
+**Open items**
+- Deployed contracts are immutable: Kann fixes take effect only after a v2 redeploy of `ChainlinkOracle` and the markets. v2 must set each market's `maxOracleAge` to its feed heartbeat (ETH/USD is 24 h).
+- Interim M-01 mitigation for USDe: [#2](https://github.com/wealthy-org/Lengo/pull/2) schedules `setFeed(USDe, feed, 7200)` through the Timelock. Not executed yet.
+- WETH keeps the M-01 behavior until v2.
+
+## 3. Operations
+
+| Piece | Where | Deploys on |
+|---|---|---|
+| Web app + API (Next.js) | Vercel, https://lengoapp.tech | push to `main` |
+| Indexer (`keeper/`) | Cloudflare Worker `lengo-keeper`, cron `*/5` | push to `main` |
+| Read model + alerts | Neon Postgres (`db/schema.sql`), Telegram health alerts via `/api/alerts` | `npm run db:migrate` |
+| Contracts | `contracts/script/DeployMainnet.s.sol`, `DeployExtraMarkets.s.sol` | manual `forge script`, deployer key |
+
+- Mainnet keeper is off (`KEEPER_ON = "false"`): prices come from Chainlink. The `*/4` cron only refreshes the testnet `DemoOracle`.
+- Oracle changes go through the Timelock: schedule, wait 48 h, execute (see `TimelockUsdeStaleness.s.sol` in #2 as the template).
+- Avoid rapid back-to-back pushes: a Worker redeploy can delay cron firing by about 15 minutes.
+- If `rpc.mainnet.chain.robinhood.com` fails with a certificate error on your network, use `https://4663.rpc.thirdweb.com`.
+- Secrets live in Vercel / Cloudflare dashboards and gitignored local files (`.env.local`, `.env.e2e`, `keeper/.dev.vars`). Never commit or paste keys.
+
+## 4. Known limits
+
+- Not formally audited; capped beta (per-market collateral caps, `50,000 USDG` supply cap each).
+- Single-EOA guardian and a 2-EOA Timelock (see section 1).
+- Stock markets (`NVDA`, `TSLA`, `AAPL`) follow US market hours: borrowing and liquidation pause while their feeds are closed (Kann L-06).
+- Fixed borrow APR: at 100% utilization, supplier withdrawals wait for repayments (Kann M-03).
+- Cross-chain flows are sequential transactions through 1Click, not one atomic transaction.
+- Native BTC / ZEC collateral is research only ([M5-BTC-SPIKE.md](M5-BTC-SPIKE.md)).
+
+---
+
+## Appendix: testnet (46630) release
+
+The original v0.1 testnet release package, kept for reference. Statements here describe the testnet only.
+
+### A1. Deployment manifest — RH testnet 46630
 
 | Contract | Address | Deploy tx | Verified |
 |---|---|---|---|
@@ -30,7 +86,7 @@ Cross-chain lending on **Robinhood Chain Mainnet (chain 4663)** (`WETH / USDG` +
 ### Parameters (testnet demo, not mainnet recommendations)
 Max borrow LTV 60% · liquidation threshold 75% · eligible at HF < 1 · liquidator bonus 5% · close factor 50% · fixed borrow APR 8% · protocol reserve 0% · oracle freshness 300 s.
 
-## 2. Proof index (M1 + M2, real RH testnet transactions)
+### A2. Proof index (M1 + M2, real RH testnet transactions)
 
 Two throwaway wallets: borrower A `0x9C286EfE93f3406f40290CA65aC485B5a06fd5c9`, liquidator B `0x92AAB0efebfdDfddbC187e874c796307Ff289e65`. Machine-readable: `contracts/deployments/proof-46630.json`.
 
@@ -58,7 +114,7 @@ Two throwaway wallets: borrower A `0x9C286EfE93f3406f40290CA65aC485B5a06fd5c9`, 
 
 **M3 (route preview):** live 1Click discovery (231 tokens incl. `hood` USDG/ETH/WETH) and `dry: true` quotes, e.g. 1,000 USDG (RH) → ≈997.3 USDC (Solana), ~22 s estimate. Sanitized quote log in Neon (`quote` table, recipient stored as hash).
 
-## 3. Tests
+### A3. Tests
 
 ```bash
 cd contracts && forge test
@@ -71,7 +127,7 @@ cd contracts && forge test
 
 Plus `scripts/e2e-fork.sh`: 16 end-to-end checks against the deployed contracts on a local fork.
 
-## 4. Run / build / deploy
+### A4. Run / build / deploy
 
 ```bash
 npm install
@@ -93,7 +149,7 @@ Operations:
 - Liquidation demo: set `KEEPER_ON = "false"` in `keeper/wrangler.toml` (push), use `/dev/scenarios` with the keeper wallet, set it back afterwards.
 - Avoid rapid back-to-back pushes: a Worker redeploy can delay cron firing by ~15 min.
 
-## 5. Known limits and blockers
+### A5. Known limits and blockers
 
 - Contracts are **not audited**. tBTC has no Bitcoin backing; tUSDC is not Circle USDC.
 - Route preview never executes or issues deposit addresses; it reads mainnet quotes.
