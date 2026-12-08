@@ -413,7 +413,7 @@ Est. Liquidation Price  = D / (collateralQuantity × liquidationThreshold)`}</pr
               <div className={d.docCard}>
                 <div className={d.docCardHead}><b>Oracle &amp; Guardian Ownership</b><em>M-1 Resolved · 48h Timelock</em></div>
                 <p>
-                  Each <code>LengoMarket</code> references <code>ChainlinkOracle</code> (<a href={addrUrl(DEPLOYMENTS.mainnet.oracle ?? "0xAc892397986B84ff42894739F05fE884D1D4c6da", "mainnet")} target="_blank" rel="noreferrer">0xAc89…c6da ↗</a>), which inherits <code>Ownable2Step</code>. Following HEY Research Lab&apos;s M-1 recommendation, <code>ChainlinkOracle</code> ownership has been transferred onchain (<a href="https://robinhoodchain.blockscout.com/tx/0x61b98326119ff14ef44e12af7ff47571c073f3e1fb55963264e7c103a01857b7" target="_blank" rel="noreferrer">tx 0x61b9…57b7 ↗</a>) to an OpenZeppelin <code>TimelockController</code> (<a href="https://robinhoodchain.blockscout.com/address/0x5C0B61b5419edF0b79E35B4A6D8ADbBfab20493A" target="_blank" rel="noreferrer">0x5C0B…493A ↗</a>) enforcing a <b>48-hour (172,800 s) minimum delay</b> on any future <code>setFeed</code> or <code>setFixedPeg</code> change.
+                  Each <code>LengoMarket</code> references <code>ChainlinkOracle</code> (<a href={addrUrl(DEPLOYMENTS.mainnet.oracle ?? "0xAc892397986B84ff42894739F05fE884D1D4c6da", "mainnet")} target="_blank" rel="noreferrer">0xAc89…c6da ↗</a>), which inherits <code>Ownable2Step</code>. Following HEY Research Lab&apos;s M-1 recommendation, <code>ChainlinkOracle</code> ownership has been transferred onchain (<a href="https://robinhoodchain.blockscout.com/tx/0x61b98326119ff14ef44e12af7ff47571c073f3e1fb55963264e7c103a01857b7" target="_blank" rel="noreferrer">tx 0x61b9…57b7 ↗</a>) to an OpenZeppelin <code>TimelockController</code> (<a href="https://robinhoodchain.blockscout.com/address/0x5C0B61b5419edF0b79E35B4A6D8ADbBfab20493A" target="_blank" rel="noreferrer">0x5C0B…493A ↗</a>) enforcing a <b>48-hour (172,800 s) minimum delay</b> on any future <code>setFeed</code> or <code>setFixedPeg</code> change. The Timelock has two proposer/executor signers, both externally owned wallets (<code>0x9178…7681</code> and <code>0xb91E…B5AE</code>); either one alone can schedule and, after 48 hours, execute a change. It is not a multisig yet. The market guardian (pause and caps only) is still the deployer wallet <code>0x9178…7681</code>.
                 </p>
               </div>
               <div className={d.docCard}>
@@ -449,7 +449,7 @@ Est. Liquidation Price  = D / (collateralQuantity × liquidationThreshold)`}</pr
                 ["Phase 2", "LIVE", "Robinhood Chain Mainnet (4663) + ChainlinkOracle + Position Health"],
                 ["Phase 3", "LIVE", "NEAR Intents 1Click Cross-Chain Collateral, 14+ Chain Payout & Repay"],
                 ["Phase 4", "LIVE", "7 isolated Crypto & RWA Stock markets seeded & live + Harmonic session status"],
-                ["Phase 5", "RESEARCH", "48h Timelock + multisig oracle handoff & native BTC / ZEC locking"],
+                ["Phase 5", "NEXT", "Multisig signers for the oracle Timelock & market guardian, native BTC / ZEC locking"],
               ].map(([p, st, desc]) => (
                 <div key={p} className={d.roadCard}>
                   <div className={d.roadTop}><span>{p}</span><em>{st}</em></div>
