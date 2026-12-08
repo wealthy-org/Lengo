@@ -88,8 +88,8 @@ contract ChainlinkOracle is Ownable2Step, IPriceOracle {
         if (block.timestamp > at && block.timestamp - at > cfg.maxStaleness) {
             return (price, 0);
         }
-        // If fresh within a longer stablecoin heartbeat (e.g. 24h), surface current timestamp when at < block.timestamp - 3600
-        // while preserving exact Chainlink timestamp for short-heartbeat feeds like ETH/USD.
-        updatedAt = cfg.maxStaleness > 7_200 ? block.timestamp : at;
+        // Always surface the round's own timestamp so each market can enforce its own maxOracleAge
+        // against the real quote age (Kann Audits M-01).
+        updatedAt = at;
     }
 }
