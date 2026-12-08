@@ -27,19 +27,28 @@ export function WalletBrandIcon({ id, customIcon, size = 38 }: { id: WalletBrand
   }
 
   if (id === "bitget") {
-    // Official Bitget Wallet emblem: cyan background (#00F0FF) with dark navy interlocking chevrons
     return (
-      <svg width={size} height={size} viewBox="0 0 40 40" fill="none" style={{ borderRadius: 10, flexShrink: 0 }}>
-        <rect width="40" height="40" rx="10" fill="#00F0FF" />
-        <path
-          d="M15.8 10.5H23.2L16.3 17.4L22.2 23.3H14.8L8.9 17.4L15.8 10.5Z"
-          fill="#071018"
+      <span
+        style={{
+          width: size,
+          height: size,
+          borderRadius: 10,
+          overflow: "hidden",
+          display: "inline-grid",
+          placeItems: "center",
+          background: "#00F0FF",
+          flexShrink: 0,
+        }}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="https://web3.bitget.com/bgwactivity-static/_next/static/media/Bitget-Wallet-Logomark.42hdnd634ggll.png"
+          alt="Bitget Wallet"
+          width={size}
+          height={size}
+          style={{ objectFit: "cover", borderRadius: 10 }}
         />
-        <path
-          d="M24.2 29.5H16.8L23.7 22.6L17.8 16.7H25.2L31.1 22.6L24.2 29.5Z"
-          fill="#071018"
-        />
-      </svg>
+      </span>
     );
   }
 
