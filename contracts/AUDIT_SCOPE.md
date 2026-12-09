@@ -55,6 +55,22 @@ An independent preliminary review by **HEY Research Lab** reported **0 Critical*
 - **L-2 (Resolved Onchain):** `WETH` and `USDe` `maxStaleness` in `ChainlinkOracle` were aligned to `90,000s` (25 hours, matching Chainlink's 24h heartbeat) at blocks `125,648,921` & `125,648,954` ([tx `0xc24e9428…b7ee`](https://robinhoodchain.blockscout.com/tx/0xc24e942895d3afa8afe86549a1cf170937080032a9195b0299f73e2cd8f1b7ee) & [tx `0xd5bda680…9d25`](https://robinhoodchain.blockscout.com/tx/0xd5bda680d35dbb2e91978ea75f36f8c5d26a927bea470f272e78005fb73d9d25)).
 - **L-1 & Informational Disclosures:** Documented in `/docs#limits` (`https://www.lengoapp.tech/docs#limits`), including the v1.0 dust-collateral bad-debt write-off edge case (`collateral == 0` check when `< ~1.2e7 wei` dust remains) and ERC-8056 stock-token `uiMultiplier()` architecture.
 
+### Kann Audits fix review: v2 market assumptions
+
+These apply to markets deployed from the `kann-fixes` code. The live v1 markets keep the v1 code.
+
+- **Supported tokens (L-04):** Markets credit exactly the amount transferred and revert with `UnsupportedToken` if the received balance differs. That rejects fee-on-transfer tokens. **Rebasing tokens, where raw balances change without a transfer, are not supported and are not listed.** ERC-8056 stock tokens keep stable raw balances: `uiMultiplier()` only scales the displayed amount. Each new asset's raw-balance behavior is checked before listing. Issuer-upgradeable tokens are re-checked after any upgrade.
+- **Price unit (L-03):** Every oracle quotes USD per whole token with 8 decimals and exposes `priceDecimals() == 8`. The market checks this at deploy. `ChainlinkOracle` re-checks each feed's decimals on every read and returns no price if they changed.
+- **Oracle age (M-01):** `ChainlinkOracle` returns the round's real `updatedAt`. Each market's `maxOracleAge` must cover its feed's heartbeat. The WETH market uses 90,000 s for the 24h ETH/USD heartbeat.
+- **Close factor (I-04):** `closeFactor` limits the repayment of a **single** `liquidate` call to that share of the current debt. Repeated calls can liquidate a position fully. The constructor requires:
+  - `0 < closeFactor <= 100%`
+  - `liqBonus <= 20%`
+  - `maxOracleAge > 0`
+  - `liqThreshold * (1 + liqBonus) < 1`
+
+  So a partial liquidation near HF = 1 always improves health.
+- **Dust settlement (L-02):** If the remaining collateral is worth less than one unit of the debt asset at fresh prices, `liquidate` seizes it for no repayment. The leftover debt is then written off as `BadDebt`. Fresh prices are required, so a stale feed cannot trigger a write-off.
+
 ---
 
 ## 5. Running the Foundry Test Suite (`623` Lines of Unit, Edge, Fuzz & Invariant Tests)
