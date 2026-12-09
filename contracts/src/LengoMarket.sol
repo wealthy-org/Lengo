@@ -190,7 +190,7 @@ contract LengoMarket is ReentrancyGuard {
 
     /// @dev Pulls exactly `amount` and reverts if the market receives anything else, so fee-on-transfer
     /// tokens can never be credited for more than arrived (Kann Audits L-04). Rebasing tokens are out of
-    /// scope by listing policy; see the docs.
+    /// scope: they are not supported or listed (see AUDIT_SCOPE.md).
     function _pullExact(IERC20 token, address from, uint256 amount) internal {
         uint256 before = token.balanceOf(address(this));
         token.safeTransferFrom(from, address(this), amount);
