@@ -20,7 +20,7 @@ Lengo lets you borrow `USDG` against `WETH` collateral on **Robinhood Chain Main
 | Cross-chain payout via NEAR Intents 1Click | ✅ Preview & Live settlement (`USDG` RH → `USDC` Solana/Base) |
 | Testnet sandbox (`tBTC / tUSDC`, chain `46630`) | ✅ Live for risk & liquidation testing |
 | Native BTC / ZEC collateral | 🔬 Research ([docs/M5-BTC-SPIKE.md](docs/M5-BTC-SPIKE.md)) |
-| Security review | ✅ Independent review by HEY Research Lab (not a formal audit) · 🔄 Kann Audits review: 9 findings (0 critical, 0 high), fixes for 6 under review in [#1](https://github.com/wealthy-org/Lengo/pull/1) |
+| Security review | ✅ Independent review by HEY Research Lab (not a formal audit) · ✅ Kann Audits fix review: 9 findings (0 critical, 0 high); fixes for 6 accepted by Kann and merged ([#1](https://github.com/wealthy-org/Lengo/pull/1)), 3 acknowledged. Fixes go live with the v2 deploy (pending) |
 
 ## Deployed contracts: Robinhood Chain Mainnet (4663)
 
@@ -85,7 +85,7 @@ Start block `122296154` · Manifests: [`contracts/deployments/4663.json`](contra
 - **One isolated market per collateral.** Collateral is never lent out as lender cash; invariant tests enforce this across all 7 Crypto & RWA Stock markets.
 - **Debt shares with a borrow index (RAY).** Interest accrues per second into a global RAY index. Repay All (`type(uint256).max`) clears debt to exact zero with no dust.
 - **Lender shares with a virtual offset**, blunting first-depositor inflation and donation attacks.
-- **Keeperless Chainlink guard.** Borrowing, withdrawals that leave debt, and liquidation require a price within the market's `maxOracleAge`. Repay and debt-free exit remain permanently open. Known issue (Kann Audits M-01): for feeds whose adapter window is above 7,200 s, the deployed adapter reports the current block time. In the WETH and USDe markets (`maxOracleAge` 7,200 s, adapter window 90,000 s) a quote up to 25 h old therefore passes the 2 h check. The other markets use 90,000 s on both sides. Fixed in [#1](https://github.com/wealthy-org/Lengo/pull/1) for v2; USDe has an interim Timelock mitigation in [#2](https://github.com/wealthy-org/Lengo/pull/2).
+- **Keeperless Chainlink guard.** Borrowing, withdrawals that leave debt, and liquidation require a price within the market's `maxOracleAge`. Repay and debt-free exit remain permanently open. Known issue (Kann Audits M-01): for feeds whose adapter window is above 7,200 s, the deployed adapter reports the current block time. In the WETH and USDe markets (`maxOracleAge` 7,200 s, adapter window 90,000 s) a quote up to 25 h old therefore passes the 2 h check. The other markets use 90,000 s on both sides. Fixed in the v2 code ([#1](https://github.com/wealthy-org/Lengo/pull/1), merged), which also sets the WETH market to 90,000 s for the 24h ETH/USD heartbeat. Until v2 is live, USDe has an interim Timelock mitigation ([#2](https://github.com/wealthy-org/Lengo/pull/2)).
 - **Liquidation** opens at HF < 1.00, repays up to 50% of debt per call, and pays the liquidator a 5% collateral bonus.
 
 ### Mainnet market parameters (`4663`)
@@ -186,13 +186,13 @@ forge build
 forge test
 ```
 
-**29 tests pass on `main`:**
+**50 tests pass on `main`:**
 - 12 unit and fuzz tests: HF fixture 1.875, LTV caps, stale oracle, Repay All with no dust, lender interest, two-wallet liquidation, bad debt, faucet cooldown.
 - 11 edge-case tests: HF exactly 1, donation and first-depositor attacks, rounding, close-factor repeats, owner-only oracle.
 - 5 mainnet-configuration tests: WETH 18 / USDG 6 decimal accounting, push-oracle deviation breaker, caps vs donation, pause never blocking exit or liquidation, Chainlink adapter flow (mock feeds, no fork).
 - 1 invariant suite with 6 invariants over 128,000 random calls.
-
-The Kann Audits fix review ([#1](https://github.com/wealthy-org/Lengo/pull/1)) adds 15 regression tests (44 in total on that branch).
+- 17 Kann Audits regression tests (`KannFixes.t.sol`): oracle round age, WETH 24h window, parameter bounds, price decimals, rescue deposit, dust settlement, fee-on-transfer.
+- 4 v2 deploy fork tests (`DeployV2.fork.t.sol`, run only with `RH_MAINNET_RPC` set): parameters match live v1, fresh prices, WETH flow, Timelock ownership after 48h.
 
 `scripts/e2e-fork.sh` runs 16 end-to-end checks against the deployed contracts on a local fork.
 
@@ -205,7 +205,7 @@ PRIVATE_KEY=<testnet-only key> forge script script/Deploy.s.sol --rpc-url rh_tes
 
 The script refuses any chain except 46630 and local anvil. Use a throwaway wallet funded with RH testnet ETH. Never use a key that holds real assets.
 
-Mainnet scripts (chain 4663, run by the deployer or a Timelock signer): `DeployMainnet.s.sol` (WETH market + oracle), `DeployExtraMarkets.s.sol` (6 more markets), `RemediateHeyReview.s.sol` (HEY L-2 staleness + Timelock handoff, already executed).
+Mainnet scripts (chain 4663, run by the deployer or a Timelock signer): `DeployMainnet.s.sol` (WETH market + oracle), `DeployExtraMarkets.s.sol` (6 more markets), `RemediateHeyReview.s.sol` (HEY L-2 staleness + Timelock handoff, already executed), `DeployV2.s.sol` (v2 oracle + 7 markets with Kann fixes; dry run verified, not yet deployed).
 
 ### Keeper
 
@@ -220,7 +220,7 @@ Set `KEEPER_ON = "false"` in `keeper/wrangler.toml` to pause price refreshes, fo
 
 - **Capped Mainnet Beta (`4663`).** `WETH / USDG` is live under conservative beta caps (`25 WETH` collateral / `50,000 USDG` supply), plus 6 more isolated markets (`cbBTC`, `WBTC`, `USDe`, `NVDA`, `TSLA`, `AAPL`), all seeded with small amounts. Every market has its own collateral cap and a `50,000 USDG` supply cap.
 - **Admin keys.** The oracle owner is a 48 h `TimelockController` whose two proposer/executor signers are EOAs (`0x9178…7681`, `0xb91E…B5AE`); either can act alone after the delay. Each market's guardian (pause and caps only, cannot move funds) is the deployer EOA `0x9178…7681`. Moving both to a multisig is planned.
-- **Contracts are not formally audited.** Reviews: HEY Research Lab (done) and Kann Audits (fixes under review, take effect only after a v2 redeploy).
+- **Contracts are not formally audited.** Reviews: HEY Research Lab (done) and Kann Audits (fixes accepted; they take effect only after the v2 deploy, the live v1 contracts keep the old code).
 - **Testnet sandbox (`46630`).** `tBTC` has no Bitcoin backing, and `tUSDC` is not Circle USDC; demo assets have no value.
 - **Cross-chain payout (`Preview` & `Live`).** NEAR Intents 1Click supports both read-only market quotes and live end-to-end settlement (`USDG` on Robinhood Chain → `USDC` on Solana, Base, Arbitrum, or Ethereum).
 - **Native BTC/ZEC collateral** locking, proof, and redemption are currently in research ([docs/M5-BTC-SPIKE.md](docs/M5-BTC-SPIKE.md)).
