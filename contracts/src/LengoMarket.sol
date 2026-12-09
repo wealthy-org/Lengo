@@ -22,6 +22,7 @@ contract LengoMarket is ReentrancyGuard {
     uint256 internal constant YEAR = 365 days;
     uint256 internal constant VIRTUAL_SHARES = 1e6; // inflation-attack offset
     uint256 internal constant VIRTUAL_ASSETS = 1;
+    uint256 internal constant MAX_LIQ_BONUS = 0.20e18; // upper bound on the liquidator bonus
 
     IERC20 public immutable collateral;
     IERC20 public immutable debtAsset;
@@ -77,6 +78,9 @@ contract LengoMarket is ReentrancyGuard {
     error MarketPaused();
     error CapExceeded();
     error NotGuardian();
+    error InvalidParams();
+    error RescueLimitExceeded();
+    error UnsupportedToken();
 
     struct Params {
         address collateral; address debtAsset; address oracle;
@@ -84,7 +88,17 @@ contract LengoMarket is ReentrancyGuard {
     }
 
     constructor(Params memory p) {
-        require(p.maxLtv < p.liqThreshold && p.liqThreshold < WAD, "params");
+        // Risk parameters are immutable, so bound them here (Kann Audits I-04):
+        // - LTV below liquidation threshold, threshold below 100%
+        // - close factor in (0, 100%], positive oracle age, bonus at most MAX_LIQ_BONUS
+        // - liqThreshold * (1 + bonus) < 1, so a partial liquidation near HF = 1 improves health
+        if (
+            p.maxLtv == 0 || p.maxLtv >= p.liqThreshold || p.liqThreshold >= WAD
+                || p.closeFactor == 0 || p.closeFactor > WAD || p.maxOracleAge == 0 || p.liqBonus > MAX_LIQ_BONUS
+                || p.liqThreshold.mulDiv(WAD + p.liqBonus, WAD, Math.Rounding.Ceil) >= WAD
+        ) revert InvalidParams();
+        // Both asset prices must share the 8-decimal USD unit (Kann Audits L-03).
+        if (IPriceOracle(p.oracle).priceDecimals() != 8) revert InvalidParams();
         collateral = IERC20(p.collateral);
         debtAsset = IERC20(p.debtAsset);
         oracle = IPriceOracle(p.oracle);
@@ -174,15 +188,37 @@ contract LengoMarket is ReentrancyGuard {
         if (_debtValue(d, true) * WAD > _collValue(positions[a].collateral, true) * maxLtv) revert ExceedsMaxLtv();
     }
 
+    /// @dev Pulls exactly `amount` and reverts if the market receives anything else, so fee-on-transfer
+    /// tokens can never be credited for more than arrived (Kann Audits L-04). Rebasing tokens are out of
+    /// scope: they are not supported or listed (see AUDIT_SCOPE.md).
+    function _pullExact(IERC20 token, address from, uint256 amount) internal {
+        uint256 before = token.balanceOf(address(this));
+        token.safeTransferFrom(from, address(this), amount);
+        if (token.balanceOf(address(this)) - before != amount) revert UnsupportedToken();
+    }
+
     // ---------------------------------------------------------------- borrower
 
+    /// @notice Adds collateral. While the market is paused or the collateral cap is full, a borrower with
+    /// outstanding debt may still top up (rescue deposit, Kann Audits L-05), but only up to the amount that
+    /// brings the position back to maxLtv: the deposit can restore health but never creates new borrowing room.
     function depositCollateral(uint256 assets) external nonReentrant {
-        if (paused) revert MarketPaused();
         if (assets == 0) revert ZeroAmount();
-        if (totalCollateral + assets > collateralCap) revert CapExceeded();
+        bool overCap = totalCollateral + assets > collateralCap;
+        if (paused || overCap) {
+            accrue();
+            uint256 d = debtOf(msg.sender);
+            if (d == 0) {
+                if (paused) revert MarketPaused();
+                revert CapExceeded();
+            }
+            uint256 newColl = positions[msg.sender].collateral + assets;
+            // after the deposit LTV must still be >= maxLtv (fresh prices required)
+            if (_collValue(newColl, true) * maxLtv > _debtValue(d, true) * WAD) revert RescueLimitExceeded();
+        }
         positions[msg.sender].collateral += assets;
         totalCollateral += assets;
-        collateral.safeTransferFrom(msg.sender, address(this), assets);
+        _pullExact(collateral, msg.sender, assets);
         emit CollateralDeposited(msg.sender, assets);
     }
 
@@ -228,7 +264,7 @@ contract LengoMarket is ReentrancyGuard {
         p.debtShares -= shares;
         totalDebtShares -= shares;
         idle += paid;
-        debtAsset.safeTransferFrom(payer, address(this), paid);
+        _pullExact(debtAsset, payer, paid);
         emit Repaid(payer, account, paid, shares);
     }
 
@@ -254,7 +290,7 @@ contract LengoMarket is ReentrancyGuard {
         supplyShares[msg.sender] += shares;
         totalSupplyShares += shares;
         idle += assets;
-        debtAsset.safeTransferFrom(msg.sender, address(this), assets);
+        _pullExact(debtAsset, msg.sender, assets);
         emit Supplied(msg.sender, assets, shares);
     }
 
@@ -291,7 +327,10 @@ contract LengoMarket is ReentrancyGuard {
             repaid = seized.mulDiv(pc, 10 ** collDec).mulDiv(WAD, WAD + liqBonus).mulDiv(10 ** debtDec, pd, Math.Rounding.Ceil);
             if (repaid > debt) repaid = debt;
         }
-        _repay(msg.sender, borrower, repaid);
+        // Dust settlement (Kann Audits L-02): when the remaining collateral is worth less than one unit of
+        // the debt asset at fresh prices, `repaid` rounds to zero. The collateral is then seized for nothing
+        // and the unrecoverable debt is written off below, instead of reverting and leaving it stuck.
+        if (repaid > 0) _repay(msg.sender, borrower, repaid);
         p.collateral -= seized;
         totalCollateral -= seized;
         collateral.safeTransfer(msg.sender, seized);

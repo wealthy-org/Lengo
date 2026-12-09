@@ -34,6 +34,11 @@ contract PriceOracle is Ownable2Step, IPriceOracle {
     error PriceOutOfBounds(uint256 price, uint256 minPrice, uint256 maxPrice);
     error ExcessiveDeviation(uint256 previousPrice, uint256 newPrice, uint256 maxDeviationBps);
 
+    /// @inheritdoc IPriceOracle
+    function priceDecimals() external pure returns (uint8) {
+        return 8;
+    }
+
     constructor(address owner_, address keeper_) Ownable(owner_) {
         keeper = keeper_ == address(0) ? owner_ : keeper_;
         emit KeeperUpdated(address(0), keeper);

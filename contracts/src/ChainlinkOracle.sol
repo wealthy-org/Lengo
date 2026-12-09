@@ -14,7 +14,8 @@ interface AggregatorV3Interface {
 
 /// @title ChainlinkOracle
 /// @notice Keeperless Mainnet oracle adapter reading official Chainlink EACAggregatorProxy feeds on Robinhood Chain (4663).
-/// Zero keeper wallet, zero daily gas cost, zero manual price overrides.
+/// No keeper wallet and no price-push function. The owner (a 48h TimelockController on mainnet) can
+/// reconfigure feeds via setFeed / setFixedPeg; every price is normalized to 8 decimals (IPriceOracle).
 contract ChainlinkOracle is Ownable2Step, IPriceOracle {
     struct FeedConfig {
         AggregatorV3Interface feed; // Chainlink proxy (address(0) if using canonical peg)
@@ -31,6 +32,11 @@ contract ChainlinkOracle is Ownable2Step, IPriceOracle {
     error InvalidConfig();
 
     constructor(address owner_) Ownable(owner_) {}
+
+    /// @inheritdoc IPriceOracle
+    function priceDecimals() external pure returns (uint8) {
+        return 8;
+    }
 
     /// @notice Connects an asset to an official Chainlink AggregatorV3Interface proxy.
     function setFeed(address asset, address feed, uint64 maxStaleness) external onlyOwner {
@@ -74,6 +80,11 @@ contract ChainlinkOracle is Ownable2Step, IPriceOracle {
         if (answer <= 0 || at == 0 || answeredInRound < roundId) {
             return (0, 0);
         }
+        // Re-check feed precision on every read: if the proxy's decimals ever change from the
+        // value cached at configuration, refuse to quote rather than mis-scale (Kann Audits L-03).
+        if (cfg.feed.decimals() != cfg.feedDecimals) {
+            return (0, 0);
+        }
 
         uint256 raw = uint256(answer);
         if (cfg.feedDecimals == 8) {
@@ -88,8 +99,8 @@ contract ChainlinkOracle is Ownable2Step, IPriceOracle {
         if (block.timestamp > at && block.timestamp - at > cfg.maxStaleness) {
             return (price, 0);
         }
-        // If fresh within a longer stablecoin heartbeat (e.g. 24h), surface current timestamp when at < block.timestamp - 3600
-        // while preserving exact Chainlink timestamp for short-heartbeat feeds like ETH/USD.
-        updatedAt = cfg.maxStaleness > 7_200 ? block.timestamp : at;
+        // Always surface the round's own timestamp so each market can enforce its own maxOracleAge
+        // against the real quote age (Kann Audits M-01).
+        updatedAt = at;
     }
 }
