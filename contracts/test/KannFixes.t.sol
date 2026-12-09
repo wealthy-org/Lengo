@@ -79,6 +79,30 @@ contract KannFixesTest is Test {
 
     // ------------------------------------------------------------ M-01 (#7)
 
+    // Kann PR #19 review: WETH market window must cover the feed's 24h heartbeat.
+    function _openUnderwater(LengoMarket mk) internal {
+        usdg.mint(lender, 100_000e6);
+        vm.startPrank(lender); usdg.approve(address(mk), type(uint256).max); mk.supply(100_000e6); vm.stopPrank();
+        vm.startPrank(bob); weth.approve(address(mk), type(uint256).max); mk.depositCollateral(1 ether); mk.borrow(1_200e6); vm.stopPrank();
+        ethFeed.update(1_500e8, block.timestamp); // HF 0.9375
+        vm.warp(block.timestamp + 3 hours);       // no new round, within 24h heartbeat
+        vm.prank(liq); usdg.approve(address(mk), type(uint256).max);
+    }
+
+    function test_M01_wethWindow2hBlocksLiquidationBetweenRounds() public {
+        LengoMarket mk = _market(0.6e18, 0.75e18, 0.05e18, 0.5e18, 7_200);
+        _openUnderwater(mk);
+        vm.prank(liq); vm.expectRevert(LengoMarket.StalePrice.selector); mk.liquidate(bob, type(uint256).max);
+    }
+
+    function test_M01_wethWindow25hLiquidatesBetweenRounds() public {
+        LengoMarket mk = _market(0.6e18, 0.75e18, 0.05e18, 0.5e18, 90_000);
+        _openUnderwater(mk);
+        vm.prank(liq); mk.liquidate(bob, type(uint256).max);
+        uint256 debt = mk.debtOf(bob);
+        assertLt(debt, 1_200e6, "debt reduced");
+    }
+
     function test_M01_oracleReturnsRoundTimestamp() public {
         uint256 roundAt = block.timestamp - 5_000;
         ethFeed.update(2_000e8, roundAt);

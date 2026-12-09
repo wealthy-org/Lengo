@@ -33,7 +33,9 @@ contract DeployMainnet is Script {
         // Conservative beta TVL caps (25 WETH collateral, 50,000 USDG supply)
         uint256 collCap = vm.envOr("COLLATERAL_CAP", uint256(25 ether));
         uint256 supCap = vm.envOr("SUPPLY_CAP", uint256(50_000e6));
-        uint64 ethHeartbeat = uint64(vm.envOr("MAX_ORACLE_AGE", uint256(7_200))); // 2h window for Chainlink 1h ETH/USD heartbeat
+        // Robinhood Chain ETH/USD (0x78F3...d3A9) has a 24h heartbeat, not 1h. A 2h window would
+        // revert borrow/liquidate ~10% of the time (Kann M-01 review). 25h = heartbeat + 1h slack.
+        uint64 ethHeartbeat = uint64(vm.envOr("MAX_ORACLE_AGE", uint256(90_000)));
 
         vm.startBroadcast(pk);
 
