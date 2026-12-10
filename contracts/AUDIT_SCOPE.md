@@ -69,6 +69,7 @@ These apply to markets deployed from the `kann-fixes` code. The live v1 markets 
   - `liqThreshold * (1 + liqBonus) < 1`
 
   So a partial liquidation near HF = 1 always improves health.
+- **Bad-debt timing (I-02, acknowledged, v1 and v2):** A loan keeps its full value in `totalSupplyAssets()` until a liquidation leaves zero collateral. At that point the remaining debt is written off (`BadDebt`) and the loss is shared pro rata by the suppliers still in the pool. Suppliers who withdraw before the write-off exit at full value. This is standard isolated-pool accounting; liquidation is permissionless and the liquidation bonus rewards closing unhealthy positions early.
 - **Dust settlement (L-02):** If the remaining collateral is worth less than one unit of the debt asset at fresh prices, `liquidate` seizes it for no repayment. The leftover debt is then written off as `BadDebt`. Fresh prices are required, so a stale feed cannot trigger a write-off.
 
 ---

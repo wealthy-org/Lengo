@@ -429,6 +429,12 @@ Est. Liquidation Price  = D / (collateralQuantity × liquidationThreshold)`}</pr
                 </p>
               </div>
               <div className={d.docCard}>
+                <div className={d.docCardHead}><b>Bad Debt &amp; Supplier Losses</b><em>Kann I-02 · Acknowledged</em></div>
+                <p>
+                  Each market is an isolated pool, so a loss stays inside that market&apos;s <code>USDG</code> suppliers. A loan counts at its full value until a liquidation leaves the borrower with no collateral. Only then does the market write off the remaining debt (<code>BadDebt</code> event) and every supplier still in the pool shares the loss pro rata. A supplier who withdraws before that write-off exits at full value, so the loss falls on the suppliers who remain. Liquidation is permissionless, and the liquidation bonus rewards anyone who closes unhealthy positions early, which keeps this window short. Suppliers can follow each market&apos;s health on the dashboard and withdraw at any time while idle liquidity is available.
+                </p>
+              </div>
+              <div className={d.docCard}>
                 <div className={d.docCardHead}><b>ERC-8056 Equities, USDG Peg &amp; L2</b><em>Asset Controls</em></div>
                 <p>
                   <code>USDG</code> is valued at a $1.00 fixed peg in <code>ChainlinkOracle</code>. Tokenized equities (<code>NVDA</code>, <code>TSLA</code>, <code>AAPL</code>) are issuer-upgradable ERC-8056 proxies exposing <code>uiMultiplier()</code> (<code>1.000775</code> NVDA, <code>1.001091</code> AAPL, <code>1.000000</code> TSLA) and issuer compliance controls; fee-on-transfer tokens are never listed. Robinhood Chain is an Arbitrum Orbit L2 with a single sequencer; UI charts use Pyth Pro while all onchain checks read Chainlink.
