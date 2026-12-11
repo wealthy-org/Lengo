@@ -137,6 +137,11 @@
 .ctaBox p{margin-top:18px;font-family:var(--mono);font-size:11px;line-height:1.7;color:var(--tx2);text-transform:uppercase;letter-spacing:.06em}
 .ctaBtns{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:6px;background:var(--bg2);width:100%;max-width:460px}
 .ctaBtns .btn{text-align:center}
+.audit{display:flex;align-items:center;justify-content:center;gap:12px;max-width:1240px;margin:0 auto 12px;padding:16px 24px;background:var(--panel);font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--tx2);text-decoration:none}
+.audit img{border-radius:6px}
+.audit b{color:var(--tx);font-weight:600}
+.audit em{font-style:normal;color:var(--tx3);margin-left:8px}
+.audit:hover em,.audit:focus-visible em{color:var(--tx)}
 .foot{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;max-width:1240px;margin:0 auto 40px;padding:18px 24px;background:var(--panel);font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--tx2)}
 .foot a:hover{color:var(--tx)}
 .foot>span{color:var(--tx3)}
