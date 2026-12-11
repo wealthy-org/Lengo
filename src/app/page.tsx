@@ -14,7 +14,7 @@ import CopyCA from "./CopyCA";
 const tick = [["WETH/USDG","APR","8.00%"],["Max LTV","","60%"],["Liq. threshold","","75%"],["USDG → USDC","1Click","Live Payout"],["Oracle","Chainlink","ETH/USD"],["Chain","Robinhood","4663"],["Chart","Pyth Pro","Live 48h"],["Liq. bonus","","5%"]];
 const params = [["Max borrow LTV","60%"],["Liquidation threshold","75%"],["Eligible when","HF < 1"],["Liquidator bonus","5%"],["Close factor","50% per call"],["Borrow APR","8% fixed"],["TVL caps (beta)","25 WETH · 50k USDG"],["Oracle","Chainlink ETH/USD"]];
 const disclosure: [string, string, "live" | "preview" | "muted", string][] = [
-  ["Lending engine", "Isolated WETH / USDG market · Sourcify verified", "live", "Kann Audits fix review in progress (v2 contracts)"],
+  ["Lending engine", "Isolated WETH / USDG market · Sourcify verified", "live", "Audited by Kann Audits · v2 contracts with fixes deployed, app migration next"],
   ["Collateral markets", "7 isolated Crypto & RWA Stock markets live onchain", "live", "Expand USDG liquidity depth across BTC & Equity pools"],
   ["Supply & borrow", "Public USDG lending · 8.0% fixed borrow APR", "live", "Dynamic utilization interest curve"],
   ["Price oracle", "Chainlink ETH/BTC/RWA feeds · owned by 48h Timelock (2 EOA signers)", "live", "Multisig signers for the oracle Timelock"],
@@ -209,6 +209,13 @@ Liq. price     = D / (qty × liqThreshold)`}</pre>
           <Link href="/app" className="btn btn-primary">Launch app →</Link>
         </div>
       </section>
+
+      <a className={`${s.audit} bevel`} href="https://github.com/Kann-Audits/Kann-Audits/blob/main/reports/pdf-format/Lengo-security-review-2026-12-09.pdf" target="_blank" rel="noreferrer" data-reveal>
+        <span>Audited by</span>
+        <img src="/kann-audits.png" alt="" width={28} height={28} />
+        <b>Kann Audits</b>
+        <em>Read the report ↗</em>
+      </a>
 
       <footer className={`${s.foot} bevel`}>
         <Link href="/app">Markets</Link><Link href="/app/positions">Positions</Link><Link href="/app/routes">Routes</Link><Link href="/app/activity">Activity</Link><Link href="/docs">Docs</Link><a href="https://defillama.com/protocol/lengo" target="_blank" rel="noreferrer">DefiLlama ↗</a><a href="https://robinhoodchain.blockscout.com/address/0x8f1CDFEa078D84d0a2f974c658f71CF4B54c5900" target="_blank" rel="noreferrer">Contract · 0x8f1C…5900</a><a href="https://x.com/lengoapp" target="_blank" rel="noreferrer">X · @lengoapp</a>

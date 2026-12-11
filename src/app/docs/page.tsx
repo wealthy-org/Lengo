@@ -429,6 +429,12 @@ Est. Liquidation Price  = D / (collateralQuantity × liquidationThreshold)`}</pr
                 </p>
               </div>
               <div className={d.docCard}>
+                <div className={d.docCardHead}><b>Audited by Kann Audits</b><em>6 Fixed · 3 Acknowledged</em></div>
+                <p>
+                  Kann Audits reviewed <code>LengoMarket</code> and <code>ChainlinkOracle</code> at commit <code>b41ee4c</code> and the fixes at <code>35b1b35</code>: 9 findings, 6 fixed and 3 acknowledged (M-02, L-05, I-02). The contracts are immutable, so the fixes apply to the v2 markets deployed from <code>35b1b35</code>; the app moves to v2 next. <a href="https://github.com/Kann-Audits/Kann-Audits/blob/main/reports/pdf-format/Lengo-security-review-2026-12-09.pdf" target="_blank" rel="noreferrer">Read the report ↗</a>
+                </p>
+              </div>
+              <div className={d.docCard}>
                 <div className={d.docCardHead}><b>Bad Debt &amp; Supplier Losses</b><em>Kann I-02 · Acknowledged</em></div>
                 <p>
                   Each market is an isolated pool, so a loss stays inside that market&apos;s <code>USDG</code> suppliers. A loan counts at its full value until a liquidation leaves the borrower with no collateral. Only then does the market write off the remaining debt (<code>BadDebt</code> event) and every supplier still in the pool shares the loss pro rata. A supplier who withdraws before that write-off exits at full value, so the loss falls on the suppliers who remain. Liquidation is permissionless, and the liquidation bonus rewards anyone who closes unhealthy positions early, which keeps this window short. Suppliers can follow each market&apos;s health on the dashboard and withdraw at any time while idle liquidity is available.
