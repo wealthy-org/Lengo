@@ -6,6 +6,8 @@ import { neon } from "@neondatabase/serverless";
 import { marketAbi, oracleAbi, priceOracleAbi } from "../../src/lib/abi";
 import { exceedsDeviationBps, fetchLiveUsdPrice8Dec, type AssetSymbol } from "./priceFeed";
 
+import { isWeekendEvent } from "../../src/lib/weekend";
+
 export interface Env {
   KEEPER_ON: string;
   RPC_URL: string;
@@ -238,8 +240,24 @@ export async function runIndexer(env: Env) {
   return { from: from.toString(), to: lastEnd.toString(), head: head.toString(), inserted };
 }
 
+// The upstream poll and webhook carry the same event IDs.
+async function pollHarmonicEvents(env: Env) {
+  if (!isMainnet(env) || !env.DATABASE_URL) return;
+  const res = await fetch("https://harmonicagent.solutions/api/keeper");
+  if (!res.ok) throw new Error("Harmonic event poll returned " + res.status);
+  const data = await res.json() as { ok: boolean; recent?: unknown[] };
+  if (!data.ok || !Array.isArray(data.recent)) return;
+  const events = data.recent.filter(isWeekendEvent);
+  if (!events.length) return;
+  const sql = neon(env.DATABASE_URL);
+  await sql`insert into harmonic_event (id, symbol, kind, observed_at)
+    select id, symbol, type, at from jsonb_to_recordset(${JSON.stringify(events)}::jsonb)
+    as event(id text, symbol text, type text, at timestamptz) on conflict do nothing`;
+}
+
 export default {
   async scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext) {
+    if (event.cron === "*/5 * * * *") ctx.waitUntil(pollHarmonicEvents(env));
     const job = event.cron === "*/4 * * * *" ? runKeeper(env) : runIndexer(env);
     ctx.waitUntil(
       job

@@ -16,6 +16,8 @@ export type MarketHealthRow = {
   spec: MarketSpec;
   price: number;
   priceAt: number;
+  lastChainlink: number | null;
+  debtValueUsd: number;
   stale: boolean;
   paused: boolean;
   poolSupplied: number;
@@ -52,6 +54,7 @@ export function usePortfolio() {
 
   // Per market: 5 public reads -> getMarketState, paused, totalCollateral, collateralCap, supplyCap (+ optional Chainlink feed), plus $LENGO token reads
   const poolReads = useReadContracts({
+    query: { refetchInterval: 60000 },
     allowFailure: true,
     contracts: [
       ...markets.flatMap((m) => {
@@ -74,7 +77,7 @@ export function usePortfolio() {
   // Per market when wallet connected: getPosition, claimOf, collateral balanceOf + 1 shared debt balanceOf at the end
   const userReads = useReadContracts({
     allowFailure: true,
-    query: { enabled: !!address },
+    query: { enabled: !!address, refetchInterval: 60000 },
     contracts: [
       ...markets.flatMap((m) => {
         const addr = (m.market ?? zero) as Address;
@@ -147,6 +150,7 @@ export function usePortfolio() {
       spec,
       price,
       priceAt,
+      lastChainlink: clAt > 0 ? clPrice : null,
       stale,
       paused,
       poolSupplied,
@@ -159,6 +163,7 @@ export function usePortfolio() {
       coll,
       collUsd,
       debt,
+      debtValueUsd: pos ? num(pos[4], 8) : 0,
       hf,
       ltv,
       liqPrice,

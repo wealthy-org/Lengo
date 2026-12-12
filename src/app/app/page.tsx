@@ -6,6 +6,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useConnect } from "wagmi";
 import { injected } from "wagmi/connectors";
 import s from "./trade.module.css";
+import { sessionMessage } from "@/lib/weekend";
 import HealthAlert from "./HealthAlert";
 import TradingChart, { type ChartData } from "./TradingChart";
 import type { Timeframe } from "../api/prices/history/route";
@@ -233,7 +234,7 @@ function MarketsInner() {
     <>
       <div className={s.pageHead}>
         <div><h1>Markets</h1><p>Isolated crypto &amp; Robinhood stock-token lending on Robinhood Chain. Payout routes via NEAR Intents.</p></div>
-        <span>{isMainnet ? `Mainnet Beta · ${marketList.length} Markets · 4663` : "Testnet · Robinhood Chain · 46630"}</span>
+        <span>{isMainnet ? `Mainnet · ${marketList.length} Markets · 4663` : "Testnet · Robinhood Chain · 46630"}</span>
       </div>
 
       <HealthAlert hf={hf} live={L.live} />
@@ -260,8 +261,12 @@ function MarketsInner() {
                   }}
                 >
                   <Pair a={m.collSymbol} b={m.debtSymbol} />
-                  <span><b>{m.pair}</b><small>{m.sub}</small></span>
-                  {isDeployedMkt && (m.isSeeded !== false || (active && pool.supplied > 0)) ? (
+                  <span><b>{m.pair}</b><small>{harmonicSessions[m.id] ? `${Math.round(m.maxLtv * 100)}% LTV · ${(m.apr * 100).toFixed(1)}% APR` : m.sub}</small></span>
+                  {isDeployedMkt && harmonicSessions[m.id] ? (
+                    <em className={s.sessionPill} data-state={harmonicSessions[m.id].verdict} title={sessionMessage(harmonicSessions[m.id])}>
+                      {harmonicSessions[m.id].verdict === "weekend" ? "Weekend" : harmonicSessions[m.id].shortLabel}
+                    </em>
+                  ) : isDeployedMkt && (m.isSeeded !== false || (active && pool.supplied > 0)) ? (
                     <em style={{ color: "var(--lime)", borderColor: "rgba(201,242,122,.4)" }}>Live</em>
                   ) : isDeployedMkt ? (
                     <em>Deployed</em>
@@ -287,10 +292,10 @@ function MarketsInner() {
                   href={curSession.endpointUrl}
                   target="_blank"
                   rel="noreferrer"
-                  title={`Harmonic Session Oracle (Block ${curSession.block}): ${curSession.reason}`}
+                  title={sessionMessage(curSession)}
                   className={curSession.verdict === "halted" ? s.bad : curSession.canExec ? s.active : s.warn}
                 >
-                  ● {curSession.label} · {fmtAge(curSession.ageSec)} ago ↗
+                  ● {curSession.label} · {(curSession.ageSec < 0 ? "time unavailable" : fmtAge(curSession.ageSec))} ↗
                 </a>
               )}
               <a href={addrUrl(spec.market ?? spec.chainlinkFeed ?? spec.collateral, net.mode)} target="_blank" rel="noreferrer">Explorer ↗</a>
@@ -537,12 +542,12 @@ Liq. price    = D / (qty × ${LIQ.toFixed(2)}) = ${liqP ? usd(liqP, priceDigits)
                 {curSession && !curSession.canExec && (
                   <div className={`${s.sessionCard} ${curSession.verdict === "halted" ? s.sessionCardHalted : ""}`}>
                     <div className={s.sessionHead}>
-                      <b>● {curSession.label}</b>
+                      <b>{curSession.verdict === "weekend" ? "Closed for the weekend" : curSession.label}</b>
                       <a href={curSession.endpointUrl} target="_blank" rel="noreferrer">
-                        Harmonic Oracle · {fmtAge(curSession.ageSec)} ↗
+                        Market hours ↗
                       </a>
                     </div>
-                    <p className={s.sessionBody}>{curSession.reason}</p>
+                    <p className={s.sessionBody}>{sessionMessage(curSession, "America/New_York")}</p>
                   </div>
                 )}
                 {blockedByStale && !isMainnet && <p className={`${s.note} ${s.bad}`}>Oracle price is stale. <button className={s.inlineBtn} disabled={refreshing} onClick={requestRefresh}>{refreshing ? "Refreshing…" : "Request price refresh"}</button></p>}

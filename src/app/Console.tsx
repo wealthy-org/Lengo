@@ -76,7 +76,7 @@ export function EventStream() {
 
   return (
     <div className={`${s.panel} bevel`}>
-      <div className={s.head}><span>ONCHAIN PROOFS</span><span className={s.on}>● MAINNET BETA</span></div>
+      <div className={s.head}><span>ONCHAIN PROOFS</span><span className={s.on}>● MAINNET LIVE</span></div>
       <div className={s.scroll} data-lenis-prevent>
         {verifiedProofs.map((e, i) => (
           <a

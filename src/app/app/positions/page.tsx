@@ -1,4 +1,6 @@
 "use client";
+import { sessionMessage } from "@/lib/weekend";
+import { useWeekendEvents, WeekendCard } from "./WeekendCard";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Pair } from "../../TokenIcon";
@@ -32,15 +34,22 @@ export default function PositionsPage() {
   const [alertHf, setAlertHf] = useState<string>("1.30");
   const [tgChatId, setTgChatId] = useState<string>("");
   const [alertEnabled, setAlertEnabled] = useState<boolean>(true);
+  const [savedAlert, setSavedAlert] = useState({ wallet: "", threshold: 1.3, enabled: true });
+  const watch = Boolean(P.address && savedAlert.wallet === P.address && savedAlert.enabled);
+  const weekendEvents = useWeekendEvents(watch);
   const [alertSaving, setAlertSaving] = useState<boolean>(false);
   const [botReady, setBotReady] = useState<boolean>(true);
 
   useEffect(() => {
     if (!P.address) return;
+    let active = true;
+    const account = P.address;
     const loadAlert = () =>
       fetch(`/api/alerts?account=${P.address}`)
         .then((r) => r.json())
         .then((j) => {
+          if (!active || !j.ok) return;
+          setSavedAlert({ wallet: account, threshold: Number(j.alert?.hfThreshold ?? 1.3), enabled: j.alert?.enabled !== false });
           if (typeof j.botConfigured === "boolean") setBotReady(j.botConfigured);
           if (j.alert) {
             setAlertHf(Number(j.alert.hfThreshold).toFixed(2));
@@ -52,7 +61,7 @@ export default function PositionsPage() {
     loadAlert();
     const onFocus = () => loadAlert();
     window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
+    return () => { active = false; window.removeEventListener("focus", onFocus); };
   }, [P.address]);
 
   async function saveAlert(sendTest = false) {
@@ -74,6 +83,7 @@ export default function PositionsPage() {
       if (!res.ok || !j.ok) {
         toast.push({ kind: "err", title: "Alert error", detail: j.error || "Failed to save alert" });
       } else {
+        setSavedAlert({ wallet: P.address, threshold: Number(alertHf) || 1.3, enabled: alertEnabled });
         toast.push({
           kind: "ok",
           title: sendTest ? "Test alert sent to Telegram ✓" : "Position alert saved ✓",
@@ -294,11 +304,11 @@ export default function PositionsPage() {
                           href={hs.endpointUrl}
                           target="_blank"
                           rel="noreferrer"
-                          title={`Harmonic Session Oracle (Block ${hs.block}): ${hs.reason}`}
+                          title={sessionMessage(hs)}
                           style={{ textDecoration: "none" }}
                         >
                           <em className={toneCls}>
-                            ● {hs.shortLabel} · {fmtAge(hs.ageSec)} ↗
+                            ● {hs.shortLabel} · {hs.ageSec < 0 ? "time unavailable" : fmtAge(hs.ageSec)} ↗
                           </em>
                         </a>
                       );
@@ -361,6 +371,7 @@ export default function PositionsPage() {
                   </div>
                 </div>
 
+                {harmonicSessions[r.spec.id] && <WeekendCard row={r} session={harmonicSessions[r.spec.id]} shock={shockPct} wallet={P.address} events={weekendEvents} threshold={savedAlert.threshold} enabled={watch} />}
                 <div className={p.cFoot}>
                   <span>
                     Wallet: {r.walletColl.toFixed(4)} {r.spec.collSymbol}

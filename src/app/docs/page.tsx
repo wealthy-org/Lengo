@@ -36,7 +36,8 @@ export default function Docs() {
     ["Chainlink · ETH/USD Proxy", CHAINLINK_ETH_USD],
     ["USDG · Debt Token (6 dec)", DEPLOYMENTS.mainnet.debtAsset],
     ["$LENGO · Utility Token (18 dec)", MAINNET_LENGO_TOKEN],
-    ["HarmonicRiskFeed · Session Oracle", "0xd91e56a9999974a1319150cd6fa00bc87cc2d91d"],
+    ["HarmonicOracleV2 · Session Oracle", "0x938097252667b9efac600c8dd1826f54eae96881"],
+    ["HarmonicRiskFeed · Risk Feed", "0xd91e56a9999974a1319150cd6fa00bc87cc2d91d"],
   ];
 
   const testnetAddrs: [string, string | undefined][] = [
@@ -53,7 +54,7 @@ export default function Docs() {
           <h1>Documentation</h1>
           <p>Protocol architecture, risk math, verified Robinhood Chain Mainnet (4663) contracts, onchain proofs, and security disclosures.</p>
         </div>
-        <span>Mainnet Beta · Robinhood Chain · 4663</span>
+        <span>Live on Robinhood Chain Mainnet (4663)</span>
       </div>
 
       <div className={d.wrap}>

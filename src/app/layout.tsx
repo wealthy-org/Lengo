@@ -4,7 +4,7 @@ import Providers from "./Providers";
 
 const TITLE = "Lengo — Cross-Chain Lending on Robinhood Chain";
 const DESC =
-  "Mainnet Beta (4663): Supply USDG, borrow against WETH collateral with keeperless Chainlink oracles, and route cross-chain payouts via NEAR Intents.";
+  "Live on Robinhood Chain Mainnet (4663): Supply USDG, borrow against WETH collateral with keeperless Chainlink oracles, and route cross-chain payouts via NEAR Intents.";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://lengoapp.tech"),

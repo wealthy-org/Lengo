@@ -84,7 +84,7 @@ export default function Landing() {
             </div>
             <CopyCA address="0xc256e0fb1f93164b8e499746bba593a8e40a7eef" />
             <div className={s.badgesRow}>
-              <span>Mainnet Beta · RH 4663</span>
+              <span>Live on Robinhood Chain Mainnet (4663)</span>
               <span>Chainlink Oracle · Keeperless</span>
               <span>1Click Payout · Live</span>
             </div>
@@ -154,7 +154,7 @@ Liq. price     = D / (qty × liqThreshold)`}</pre>
         <div className={`${s.table} bevel`} data-reveal>
           <div className={s.tHead}>
             <span>Capability</span>
-            <span><i className={`${s.pill} ${s.pillLive}`}>● Mainnet Beta · 4663</i></span>
+            <span><i className={`${s.pill} ${s.pillLive}`}>● Live on Robinhood Chain Mainnet (4663)</i></span>
             <span><i className={s.pill}>○ Next Milestone</i></span>
           </div>
           {disclosure.map(([cap, nowTxt, tone, nextTxt]) => (
@@ -219,7 +219,7 @@ Liq. price     = D / (qty × liqThreshold)`}</pre>
 
       <footer className={`${s.foot} bevel`}>
         <Link href="/app">Markets</Link><Link href="/app/positions">Positions</Link><Link href="/app/routes">Routes</Link><Link href="/app/activity">Activity</Link><Link href="/docs">Docs</Link><a href="https://defillama.com/protocol/lengo" target="_blank" rel="noreferrer">DefiLlama ↗</a><a href="https://robinhoodchain.blockscout.com/address/0x8f1CDFEa078D84d0a2f974c658f71CF4B54c5900" target="_blank" rel="noreferrer">Contract · 0x8f1C…5900</a><a href="https://x.com/lengoapp" target="_blank" rel="noreferrer">X · @lengoapp</a>
-        <span>Robinhood Chain · Mainnet Beta</span><span className={s.status}>Mainnet Beta · 4663 <i /></span>
+        <span>Live on Robinhood Chain Mainnet (4663)</span><span className={s.status}>Live on Robinhood Chain Mainnet (4663) <i /></span>
       </footer>
     </div>
   );

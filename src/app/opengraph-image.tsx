@@ -119,7 +119,7 @@ export default async function OpenGraphImage() {
                   backgroundColor: "#c9f27a",
                 }}
               />
-              <span>MAINNET BETA · ROBINHOOD CHAIN 4663</span>
+              <span>LIVE ON ROBINHOOD CHAIN MAINNET (4663)</span>
             </div>
           </div>
 

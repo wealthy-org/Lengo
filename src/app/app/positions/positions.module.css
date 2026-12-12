@@ -280,3 +280,24 @@
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+.weekend { margin: 12px 16px; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line2); border-radius: 8px; }
+.weekHeader,.weekActions { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+.weekHeader h3 { font-size:15px; margin:0; }
+.markDetails { position:relative; font-size:12px; }
+.markDetails summary { cursor:pointer; color:var(--tx2); }
+.markDetails>div { display:grid; gap:6px; position:absolute; z-index:3; top:calc(100% + 6px); right:0; width:min(230px,65vw); padding:12px; background:var(--bg2); border:1px solid var(--line2); border-radius:6px; box-shadow:0 4px 18px #0005; }
+.markDetails a { color:var(--lime); }
+.weekQuote { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:16px 0; }
+.weekQuote>div { display:grid; align-content:start; gap:3px; }
+.weekQuote>div+div {border-left:1px solid var(--line2);padding-left:15px;}
+.weekQuote small,.weekRisk small,.weekRisk dt { color:var(--tx2); font-size:12px; }
+.weekQuote b {font-size:clamp(19px,2vw,24px);line-height:1.2;font-variant-numeric:tabular-nums;}
+.weekQuote strong {font-size:16px;}
+.weekQuote span {font-size:12px;color:var(--tx2);}
+.weekActions {justify-content:flex-start; flex-wrap:wrap;gap:8px;border-top:1px solid var(--line);padding-top:10px;}
+.weekActions a {font-size:12px;font-weight:600;padding:7px 10px;border:1px solid var(--line2);border-radius:5px;}
+.weekActions a:first-child {color:var(--lime);background:rgba(201,242,122,.06);}
+.weekActions a:hover {border-color:var(--lime);}
+.weekRisk dl {display:grid;grid-template-columns:repeat(3,1fr);margin:8px 0 14px;}
+.weekRisk dd {margin:4px 0;font-family:var(--mono);}

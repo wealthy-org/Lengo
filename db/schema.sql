@@ -70,3 +70,11 @@ create table if not exists alert (
   last_notified_at  timestamptz,
   primary key (chain_id, account, zone, channel)
 );
+
+create table if not exists harmonic_event (
+  id text primary key,
+  symbol text not null,
+  kind text not null,
+  observed_at timestamptz not null
+);
+create index if not exists harmonic_event_time_idx on harmonic_event (observed_at desc);
