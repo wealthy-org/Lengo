@@ -16,6 +16,7 @@ const baseNav = [
   { href: "/app", label: "Markets" },
   { href: "/app/positions", label: "Positions" },
   { href: "/app/routes", label: "Routes" },
+  { href: "/app/ai-credit", label: "AI Credits", mainnetOnly: true },
   { href: "/app/activity", label: "Activity" },
   { href: "/receipts", label: "Receipts" },
   { href: "/faucet", label: "Faucet", testnetOnly: true },
@@ -211,7 +212,7 @@ export default function TopNav() {
           ? "Connect"
           : "Connect";
 
-  const nav = baseNav.filter((n) => !n.testnetOnly || net.mode === "testnet");
+  const nav = baseNav.filter((n) => (!("testnetOnly" in n) || net.mode === "testnet") && (!("mainnetOnly" in n) || net.mode === "mainnet"));
   const chainTitle = net.mode === "mainnet" ? "RH Mainnet" : "RH Testnet";
 
   function onConnectClick() {

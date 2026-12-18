@@ -265,6 +265,11 @@ export function useLengoTx(onDone: () => void, spec?: MarketSpec) {
       const rc = await client.waitForTransactionReceipt({ hash: h, timeout: 120_000 });
       if (rc.status !== "success") { upd(i + 1, { state: "failed" }); throw new Error("Transaction reverted"); }
       upd(i + 1, { state: "done" }); upd(i + 2, { state: "done", hash: h });
+      if (act === "Borrow" && address) {
+        try {
+          sessionStorage.setItem("lengo:lastBorrow", JSON.stringify({ hash: h, amount, symbol: debtSym, market: `${collSym}/${debtSym}`, account: address, chainId: net.chain.id, at: Date.now() }));
+        } catch { /* storage unavailable */ }
+      }
       toast.push({ kind: "ok", title: `${act === "WithdrawSupply" ? "Withdraw supply" : act} confirmed`, detail: `${opts.all ? "All" : amount} ${sym} · ${net.chain.name}`, hash: h });
       onDone();
     } catch (e) {

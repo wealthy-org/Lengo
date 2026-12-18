@@ -660,6 +660,11 @@ Liq. price    = D / (qty × ${LIQ.toFixed(2)}) = ${liqP ? usd(liqP, priceDigits)
                   Route {debtSym} Payout →
                 </Link>
               )}
+              {isMainnet && debtSym === "USDG" && mode === "Borrow" && act === "Borrow" && !tx2.busy && tx2.steps.some((st) => st.label === "Confirmed" && st.state === "done") && (
+                <Link href="/app/ai-credit" className="btn" onClick={tx2.close}>
+                  Fund AI credits →
+                </Link>
+              )}
               {mode === "Borrow" && act === "Withdraw" && !tx2.busy && tx2.steps.some((st) => st.label === "Confirmed" && st.state === "done") && (
                 <Link href={`/app/routes?preset=exit&mode=live&market=${spec.id}`} className="btn" onClick={tx2.close}>
                   Exit to Any Chain →
