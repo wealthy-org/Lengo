@@ -8,7 +8,7 @@ import s from "../trade.module.css";
 import p from "./positions.module.css";
 import { usePortfolio, type MarketHealthRow } from "@/lib/usePortfolio";
 import { useHarmonicSessions } from "@/lib/useHarmonicSession";
-import { addrUrl } from "@/lib/chain";
+import { explorerOf } from "@/lib/chain";
 import { useToast } from "../../Toaster";
 
 const usd = (n: number, d = 2) =>
@@ -120,6 +120,8 @@ export default function PositionsPage() {
     return true;
   });
 
+  const debtLabel = [...new Set(P.rows.map((r) => r.spec.debtSymbol))].join(" / ");
+
   return (
     <>
       <div className={s.pageHead}>
@@ -130,7 +132,7 @@ export default function PositionsPage() {
           </p>
         </div>
         <span>
-          {P.isMainnet ? `Robinhood Chain Mainnet · 4663 · ${P.rows.length} Isolated Markets` : "Robinhood Chain Testnet · 46630"}
+          {P.isMainnet ? `Robinhood Chain Mainnet · 4663${P.rows.some((r) => r.spec.chain) ? " + Base · 8453" : ""} · ${P.rows.length} Isolated Markets` : "Robinhood Chain Testnet · 46630"}
         </span>
       </div>
 
@@ -144,7 +146,7 @@ export default function PositionsPage() {
         <div>
           <span>Outstanding Debt</span>
           <b>{P.loading ? <span className="skel skel-lg" /> : usd(P.totals.debtUsd)}</b>
-          <small>USDG · accrued RAY index</small>
+          <small>{debtLabel} · accrued RAY index</small>
         </div>
         <div>
           <span>Remaining Borrow Room</span>
@@ -159,7 +161,7 @@ export default function PositionsPage() {
         <div>
           <span>Lender Supply Claim</span>
           <b>{P.loading ? <span className="skel skel-lg" /> : usd(P.totals.lenderClaimUsd)}</b>
-          <small>withdrawable idle USDG</small>
+          <small>withdrawable idle {debtLabel}</small>
         </div>
         <div>
           <span>$LENGO Fee Tier</span>
@@ -192,19 +194,23 @@ export default function PositionsPage() {
                 {shockPct < 0 ? `Under a ${shockPct}% price move, ` : ""}
                 {worstRow.spec.collSymbol} LTV reaches <b>{(sim.simLtv * 100).toFixed(1)}%</b> against a{" "}
                 <b>{Math.round(worstRow.spec.liqThreshold * 100)}% LT</b> (liquidation price{" "}
-                <b>{usd(worstRow.liqPrice, worstRow.price >= 1000 ? 0 : 2)}</b>). Repay USDG or add collateral to restore safety buffer.
+                <b>{usd(worstRow.liqPrice, worstRow.price >= 1000 ? 0 : 2)}</b>). Repay {worstRow.spec.debtSymbol} or add collateral to restore safety buffer.
               </p>
             </div>
             <div className={p.actions}>
               <Link href={`/app?market=${worstRow.spec.id}&act=Repay`} className={p.actPrimary}>
                 Repay {worstRow.spec.debtSymbol} →
               </Link>
-              <Link href={`/app/routes?preset=repay&mode=live&market=${worstRow.spec.id}`}>
-                Repay from Any Chain →
-              </Link>
-              <Link href={`/app/routes?preset=exit&mode=live&market=${worstRow.spec.id}`}>
-                Position Exit →
-              </Link>
+              {!worstRow.spec.chain && (
+                <>
+                  <Link href={`/app/routes?preset=repay&mode=live&market=${worstRow.spec.id}`}>
+                    Repay from Any Chain →
+                  </Link>
+                  <Link href={`/app/routes?preset=exit&mode=live&market=${worstRow.spec.id}`}>
+                    Position Exit →
+                  </Link>
+                </>
+              )}
               <Link href={`/app?market=${worstRow.spec.id}&act=Deposit`}>
                 Top-Up {worstRow.spec.collSymbol}
               </Link>
@@ -288,7 +294,7 @@ export default function PositionsPage() {
                   <div>
                     <h3>{r.spec.pair}</h3>
                     <small>
-                      {r.spec.category} · Max LTV {Math.round(r.spec.maxLtv * 100)}% · LT {Math.round(r.spec.liqThreshold * 100)}% · {(r.spec.apr * 100).toFixed(1)}% APR
+                      {r.spec.category}{r.spec.chain ? ` · ${r.spec.chain.name}` : ""} · Max LTV {Math.round(r.spec.maxLtv * 100)}% · LT {Math.round(r.spec.liqThreshold * 100)}% · {(r.spec.apr * 100).toFixed(1)}% APR
                       {r.spec.id === "AAPL" ? " · US Market Hours" : r.spec.category === "Robinhood Stock" ? " · 24/5 Session" : ""}
                     </small>
                   </div>
@@ -377,7 +383,7 @@ export default function PositionsPage() {
                     Wallet: {r.walletColl.toFixed(4)} {r.spec.collSymbol}
                     {r.lenderClaim > 0 ? ` · Supply claim ${usd(r.lenderClaim)}` : ""} ·{" "}
                     <a
-                      href={addrUrl(r.spec.market ?? r.spec.collateral, P.net.mode)}
+                      href={`${explorerOf(r.spec.chain ?? P.net.chain)}/address/${r.spec.market ?? r.spec.collateral}`}
                       target="_blank"
                       rel="noreferrer"
                       style={{ color: "var(--tx2)" }}
@@ -388,7 +394,7 @@ export default function PositionsPage() {
                   <div className={p.actions}>
                     {!r.isPoolLive && (
                       <Link href={`/app?market=${r.spec.id}&mode=Lend`} className={p.actPrimary}>
-                        Supply USDG →
+                        Supply {r.spec.debtSymbol} →
                       </Link>
                     )}
                     <Link href={`/app?market=${r.spec.id}&act=Deposit`} className={r.isPoolLive && !hasPos ? p.actPrimary : ""}>
@@ -396,7 +402,7 @@ export default function PositionsPage() {
                     </Link>
                     {r.isPoolLive && (
                       <Link href={`/app?market=${r.spec.id}&act=Borrow`}>
-                        Borrow USDG
+                        Borrow {r.spec.debtSymbol}
                       </Link>
                     )}
                     {r.debt > 0 && (
@@ -404,12 +410,12 @@ export default function PositionsPage() {
                         <Link href={`/app?market=${r.spec.id}&act=Repay`} className={p.actPrimary}>
                           Repay
                         </Link>
-                        <Link href={`/app/routes?preset=repay&mode=live&market=${r.spec.id}&amt=${(r.debt * 1.005).toFixed(2)}`}>
+                        {!r.spec.chain && <Link href={`/app/routes?preset=repay&mode=live&market=${r.spec.id}&amt=${(r.debt * 1.005).toFixed(2)}`}>
                           Cross-Chain Repay ↗
-                        </Link>
+                        </Link>}
                       </>
                     )}
-                    {(r.coll > 0 || r.lenderClaim > 0) && (
+                    {!r.spec.chain && (r.coll > 0 || r.lenderClaim > 0) && (
                       <Link
                         href={`/app/routes?preset=exit&mode=live&market=${r.spec.id}${
                           r.coll > 0 && r.spec.id === "WETH" ? `&amt=${(Math.floor(r.coll * 1e6) / 1e6).toString()}` : ""

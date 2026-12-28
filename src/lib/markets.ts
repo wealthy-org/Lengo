@@ -1,9 +1,12 @@
-import type { Address } from "viem";
+import type { Address, Chain } from "viem";
 import manifest from "../../contracts/deployments/4663-markets.json";
-import { DEPLOYMENTS } from "./chain";
+import baseManifest from "../../contracts/deployments/8453-markets.json";
+import { baseChain, DEPLOYMENTS } from "./chain";
 
 export type MarketSpec = {
   id: string;
+  /** Set only when the market is not on the active network's chain. */
+  chain?: Chain;
   pair: string;
   collSymbol: string;
   debtSymbol: string;
@@ -13,6 +16,8 @@ export type MarketSpec = {
   debtAsset: Address;
   chainlinkFeed?: Address;
   feedLabel?: string;
+  /** Decimals of the raw Chainlink answer; 8 when omitted. */
+  feedDecimals?: number;
   collateralCapLabel?: string;
   supplyCapLabel?: string;
   uiMultiplier?: string;
@@ -206,6 +211,44 @@ export const MAINNET_MARKETS: MarketSpec[] = [
     fallbackPrice: 353,
   },
 ];
+
+/** Base (8453). Kept apart from MAINNET_MARKETS because Routes, AI Credits and stock sessions are Robinhood Chain only. */
+export const BASE_MARKETS: MarketSpec[] = [
+  {
+    id: "cbZEC",
+    chain: baseChain,
+    pair: "cbZEC/USDC",
+    collSymbol: "cbZEC",
+    debtSymbol: "USDC",
+    category: "Crypto",
+    sub: "Zcash on Base · 45% LTV · 9.0% APR",
+    collateral: "0xB2000000000000000000008501b13360000cb2EC",
+    debtAsset: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    chainlinkFeed: "0x69e5BC4988a9AF30Ec827C5609c0D41028446ec0",
+    feedLabel: "ZEC / USD",
+    feedDecimals: 18,
+    collateralCapLabel: "10 cbZEC",
+    supplyCapLabel: "5,000 USDC",
+    isSeeded: false,
+    market: a(baseManifest.markets.cbZEC),
+    oracle: a(baseManifest.oracle),
+    collDecimals: 8,
+    debtDecimals: 6,
+    maxLtv: 0.45,
+    liqThreshold: 0.60,
+    apr: 0.09,
+    maxOracleAge: 90000,
+    fallbackPrice: 775,
+  },
+];
+export const BASE_START_BLOCK = BigInt(baseManifest.startBlock || 0);
+
+/** Every deployed mainnet market, across chains. */
+export const DEPLOYED_MARKETS: MarketSpec[] = [...MAINNET_MARKETS, ...BASE_MARKETS.filter((m) => m.market)];
+
+/** What the Markets page lists. Undeployed Base markets show as "Soon" in local development only. */
+export const LISTED_MARKETS: MarketSpec[] =
+  process.env.NODE_ENV === "development" ? [...MAINNET_MARKETS, ...BASE_MARKETS] : DEPLOYED_MARKETS;
 
 export const TESTNET_MARKET: MarketSpec = {
   id: "tBTC",

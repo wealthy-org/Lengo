@@ -1,9 +1,9 @@
 import { createConfig, fallback, http } from "wagmi";
-import { arbitrum, avalanche, base, bsc, mainnet, optimism, polygon } from "viem/chains";
+import { arbitrum, avalanche, bsc, mainnet, optimism, polygon } from "viem/chains";
 import { injected } from "wagmi/connectors";
-import { DEFAULT_NETWORK, rhMainnet, rhTestnet } from "./chain";
+import { baseChain, DEFAULT_NETWORK, rhMainnet, rhTestnet } from "./chain";
 
-const evmPartners = [base, arbitrum, optimism, polygon, mainnet, bsc, avalanche] as const;
+const evmPartners = [baseChain, arbitrum, optimism, polygon, mainnet, bsc, avalanche] as const;
 const chains =
   DEFAULT_NETWORK === "mainnet"
     ? ([rhMainnet, rhTestnet, ...evmPartners] as const)
@@ -16,7 +16,7 @@ export const wagmiConfig = createConfig({
   transports: {
     [rhTestnet.id]: fallback(rhTestnet.rpcUrls.default.http.map((u) => http(u))),
     [rhMainnet.id]: fallback(rhMainnet.rpcUrls.default.http.map((u) => http(u))),
-    [base.id]: http(),
+    [baseChain.id]: fallback(baseChain.rpcUrls.default.http.map((u) => http(u))),
     [arbitrum.id]: http(),
     [optimism.id]: http(),
     [polygon.id]: http(),

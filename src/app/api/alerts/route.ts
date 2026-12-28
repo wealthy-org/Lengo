@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { BASE_MARKETS } from "@/lib/markets";
 
 const APP_BASE = process.env.NEXT_PUBLIC_APP_URL || "https://www.lengoapp.tech";
 
@@ -28,6 +29,8 @@ export async function sendTelegramAlert(
   if (!token) {
     return { ok: false, error: "TELEGRAM_BOT_TOKEN is not configured in .env.local" };
   }
+  // Routes only serves Robinhood Chain markets; Base markets link straight to the market page.
+  const direct = BASE_MARKETS.some((m) => m.id === marketId);
   const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -40,12 +43,12 @@ export async function sendTelegramAlert(
         inline_keyboard: [
           [
             {
-              text: "Repay from Any Chain →",
-              url: `${APP_BASE}/app/routes?preset=repay&mode=live&market=${marketId}`,
+              text: direct ? "Repay →" : "Repay from Any Chain →",
+              url: direct ? `${APP_BASE}/app?market=${marketId}&act=Repay` : `${APP_BASE}/app/routes?preset=repay&mode=live&market=${marketId}`,
             },
             {
               text: "Top-Up Collateral →",
-              url: `${APP_BASE}/app/routes?preset=collateral&mode=live`,
+              url: direct ? `${APP_BASE}/app?market=${marketId}&act=Deposit` : `${APP_BASE}/app/routes?preset=collateral&mode=live`,
             },
           ],
         ],

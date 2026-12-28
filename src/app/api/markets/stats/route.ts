@@ -2,16 +2,20 @@ import { NextResponse } from "next/server";
 import { createPublicClient, fallback, http, maxUint256, type Address } from "viem";
 import { db } from "@/lib/db";
 import { marketAbi } from "@/lib/abi";
-import { DEPLOYMENTS } from "@/lib/chain";
+import { baseChain, DEPLOYMENTS } from "@/lib/chain";
 
 const WAD = 10n ** 18n;
 const WARN_HF = 13n * 10n ** 17n; // 1.30e18
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
-  const chainId = Number(url.searchParams.get("chainId") || "4663") === 46630 ? 46630 : 4663;
-  const mode = chainId === 46630 ? "testnet" : "mainnet";
-  const net = DEPLOYMENTS[mode];
+  const chainParam = Number(url.searchParams.get("chainId") || "4663");
+  const chainId = chainParam === 46630 || chainParam === baseChain.id ? chainParam : 4663;
+  // Base has no default market: the caller must name one.
+  const net =
+    chainId === baseChain.id
+      ? { chain: baseChain, market: undefined }
+      : DEPLOYMENTS[chainId === 46630 ? "testnet" : "mainnet"];
   const rawMarket = url.searchParams.get("market")?.trim();
   const market = (rawMarket && /^0x[0-9a-fA-F]{40}$/.test(rawMarket) ? rawMarket : net.market) as Address | undefined;
 

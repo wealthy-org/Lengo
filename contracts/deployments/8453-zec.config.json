@@ -1,0 +1,15 @@
+{
+  "chainId": 8453,
+  "deployer": "0x9178B573219C55586BbAf51Ecb24ACfb27BB7681",
+  "collateral": "0xB2000000000000000000008501b13360000cb2EC",
+  "debtAsset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  "feed": "0x69e5BC4988a9AF30Ec827C5609c0D41028446ec0",
+  "maxAge": "90000",
+  "maxLtv": "450000000000000000",
+  "liqThreshold": "600000000000000000",
+  "liqBonus": "50000000000000000",
+  "closeFactor": "500000000000000000",
+  "aprWad": "90000000000000000",
+  "collateralCap": "1000000000",
+  "supplyCap": "5000000000"
+}
