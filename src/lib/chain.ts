@@ -1,4 +1,5 @@
 import { defineChain, type Address, type Chain } from "viem";
+import { base } from "viem/chains";
 
 export type NetworkMode = "testnet" | "mainnet";
 
@@ -34,6 +35,14 @@ export const rhMainnet = defineChain({
   contracts: { multicall3: { address: MULTICALL3 } },
   testnet: false,
 });
+
+/** Base (8453). Hosts markets whose collateral is not available on Robinhood Chain. */
+export const baseChain = defineChain({
+  ...base,
+  rpcUrls: { default: { http: ["https://base-rpc.publicnode.com", "https://8453.rpc.thirdweb.com"] } },
+});
+
+export const explorerOf = (chain: Chain) => chain.blockExplorers?.default.url ?? "";
 
 const a = (v?: string) => (v && /^0x[0-9a-fA-F]{40}$/.test(v) ? (v as Address) : undefined);
 
@@ -142,6 +151,20 @@ export const deployment = {
   startBlock: DEPLOYMENTS.testnet.startBlock,
 };
 export const isDeployed = DEPLOYMENTS.testnet.isDeployed;
+
+// Chain of the market on screen when it differs from the network's own chain (Base markets under "mainnet").
+let marketChain: Chain | null = null;
+const marketChainListeners = new Set<() => void>();
+export const getMarketChain = () => marketChain;
+export function setMarketChain(next: Chain | null) {
+  if (marketChain === next) return;
+  marketChain = next;
+  marketChainListeners.forEach((l) => l());
+}
+export function subscribeMarketChain(cb: () => void) {
+  marketChainListeners.add(cb);
+  return () => { marketChainListeners.delete(cb); };
+}
 
 // Client-side reactive network selector (defaults to DEFAULT_NETWORK = "testnet")
 let currentMode: NetworkMode = DEFAULT_NETWORK;

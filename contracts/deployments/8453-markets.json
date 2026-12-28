@@ -1,0 +1,8 @@
+{
+  "chainId": 8453,
+  "oracle": "0x8Fc5E1dFaeB1a4311CbBF8A387F3db530B78F3e0",
+  "startBlock": "76395081",
+  "markets": {
+    "cbZEC": "0xd77aDb708B55A83925E423F064A7f33092d46f2D"
+  }
+}

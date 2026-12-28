@@ -1,15 +1,15 @@
 import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import { db } from "@/lib/db";
-import { DEFAULT_NETWORK, DEPLOYMENTS } from "@/lib/chain";
+import { baseChain, DEFAULT_NETWORK, DEPLOYMENTS } from "@/lib/chain";
 
 // Activity from the DB read model: one account, or market-wide when no account is given.
-// Accepts ?chainId=46630|4663 (defaults to DEFAULT_NETWORK). 204 tells the client to fall back to RPC.
+// Accepts ?chainId=46630|4663|8453 (defaults to DEFAULT_NETWORK). 204 tells the client to fall back to RPC.
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const account = url.searchParams.get("account")?.toLowerCase() ?? null;
   const chainParam = Number(url.searchParams.get("chainId") || DEPLOYMENTS[DEFAULT_NETWORK].chain.id);
-  const chainId = chainParam === 4663 ? 4663 : 46630;
+  const chainId = chainParam === 4663 || chainParam === baseChain.id ? chainParam : 46630;
   if (account && !/^0x[0-9a-f]{40}$/.test(account)) return NextResponse.json({ error: "invalid account" }, { status: 400 });
   const sql = db();
   if (!sql) return new NextResponse(null, { status: 204 });

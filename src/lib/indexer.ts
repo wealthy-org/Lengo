@@ -1,8 +1,8 @@
 import "server-only";
-import { createPublicClient, http, type Log } from "viem";
+import { createPublicClient, http, type Address, type Chain, type Log } from "viem";
 import { marketAbi } from "./abi";
-import { DEFAULT_NETWORK, DEPLOYMENTS, type NetworkMode } from "./chain";
-import { MAINNET_MARKETS } from "./markets";
+import { baseChain, DEFAULT_NETWORK, DEPLOYMENTS, type NetworkMode } from "./chain";
+import { BASE_MARKETS, BASE_START_BLOCK, MAINNET_MARKETS } from "./markets";
 import { db } from "./db";
 
 const CHUNK = 999n;       // thirdweb / public RPCs cap eth_getLogs at 1,000 blocks inclusive
@@ -21,11 +21,25 @@ const map: Record<string, (x: Record<string, unknown>) => Row> = {
   BadDebt: (x) => ({ event: "Bad debt", account: x.borrower as string, counterparty: null, a: x.assets as bigint, b: null }),
 };
 
+type Target = { chain: Chain; startBlock: bigint; markets: Address[] };
+const deployed = (list: { market?: Address }[]) => list.map((m) => m.market).filter((x): x is Address => !!x);
+
 export async function syncIndex(mode: NetworkMode = DEFAULT_NETWORK) {
-  const sql = db();
-  if (!sql) return { ok: false, reason: "DATABASE_URL not set" };
   const net = DEPLOYMENTS[mode];
   if (!net.isDeployed) return { ok: false, reason: `${mode} contracts not deployed` };
+  const markets = mode === "mainnet" ? deployed(MAINNET_MARKETS) : [net.market!];
+  return { mode, ...(await syncChain({ chain: net.chain, startBlock: net.startBlock, markets })) };
+}
+
+export async function syncBaseIndex() {
+  const markets = deployed(BASE_MARKETS);
+  if (!markets.length) return { ok: true, skipped: "no Base markets deployed" };
+  return syncChain({ chain: baseChain, startBlock: BASE_START_BLOCK, markets });
+}
+
+async function syncChain(net: Target) {
+  const sql = db();
+  if (!sql) return { ok: false, reason: "DATABASE_URL not set" };
   const client = createPublicClient({ chain: net.chain, transport: http(net.chain.rpcUrls.default.http[0]) });
   const chainId = net.chain.id;
 
@@ -35,16 +49,12 @@ export async function syncIndex(mode: NetworkMode = DEFAULT_NETWORK) {
   const head = await client.getBlockNumber();
   await sql`delete from activity where chain_id = ${chainId} and block_number >= ${from.toString()}`;
 
-  const targetMarkets =
-    mode === "mainnet"
-      ? MAINNET_MARKETS.map((m) => m.market).filter((x): x is NonNullable<typeof x> => !!x)
-      : [net.market!];
   let inserted = 0;
   let chunks = 0;
   let lastEnd = from;
   for (let start = from; start <= head && chunks < MAX_CHUNKS; start += CHUNK + 1n, chunks++) {
     const end = start + CHUNK > head ? head : start + CHUNK;
-    const logs = (await client.getContractEvents({ address: targetMarkets, abi: marketAbi, fromBlock: start, toBlock: end })) as (Log & { eventName: string; args: Record<string, unknown> })[];
+    const logs = (await client.getContractEvents({ address: net.markets, abi: marketAbi, fromBlock: start, toBlock: end })) as (Log & { eventName: string; args: Record<string, unknown> })[];
     for (const l of logs) {
       const f = map[l.eventName];
       if (!f) continue;
@@ -59,5 +69,5 @@ export async function syncIndex(mode: NetworkMode = DEFAULT_NETWORK) {
     await sql`insert into indexer_cursor (chain_id, last_block, updated_at) values (${chainId}, ${end.toString()}, now())
       on conflict (chain_id) do update set last_block = excluded.last_block, updated_at = now()`;
   }
-  return { ok: true, mode, from: from.toString(), to: lastEnd.toString(), head: head.toString(), inserted };
+  return { ok: true, from: from.toString(), to: lastEnd.toString(), head: head.toString(), inserted };
 }

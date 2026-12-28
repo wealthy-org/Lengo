@@ -12,6 +12,7 @@ const LOGOS: Record<string, string> = {
   DAI: `${CG}/9956/large/Badge_Dai.png`,
   USDe: `${CG}/33613/large/usde.png`,
   ZEC: `${CG}/486/large/Brandmark-Yellow_%281%29.png`,
+  cbZEC: `${CG}/486/large/Brandmark-Yellow_%281%29.png`,
   SOL: `${CG}/4128/large/solana.png`,
   USDG: `${CG}/51281/large/GDN_USDG_Token_200x200.png`,
   HYPE: "/tokens/hype.svg",

@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { useAccount, useConnect, useDisconnect, useSwitchChain } from "wagmi";
 import { injected } from "wagmi/connectors";
 import { DEPLOYMENTS, type NetworkMode } from "@/lib/chain";
-import { useNetwork } from "@/lib/useNetwork";
+import { useMarketChain, useNetwork } from "@/lib/useNetwork";
 import { ensureWalletChain } from "@/lib/walletChain";
 import { WalletBrandIcon, type WalletBrandId } from "./WalletIcons";
 import s from "./app/app.module.css";
@@ -104,6 +104,7 @@ const WALLET_CATALOG: WalletOption[] = [
 export default function TopNav() {
   const path = usePathname();
   const net = useNetwork();
+  const marketChain = useMarketChain();
   const { address, isConnected, chainId, connector } = useAccount();
   const { connectors, connectAsync, isPending, error } = useConnect();
   const { disconnect } = useDisconnect();
@@ -187,20 +188,23 @@ export default function TopNav() {
   // AUTO-SWITCH wallet whenever connected on a different chain than the active network
   useEffect(() => {
     if (!mounted || !isConnected || !address) return;
-    if (chainId === net.chain.id) return;
+    if (chainId === net.chain.id || chainId === marketChain?.id) return;
     const key = `${address.toLowerCase()}:${net.chain.id}`;
     if (autoAttemptedRef.current === key) return;
-    autoAttemptedRef.current = key;
+    // Short delay so a deep link to a Base market can register its chain first.
+    const start = setTimeout(() => {
+      autoAttemptedRef.current = key;
+      setSwitching(true);
+      const timer = setTimeout(() => setSwitching(false), 6000);
+      ensureWalletChain(net.chain, connector, switchChainAsync).finally(() => {
+        clearTimeout(timer);
+        setSwitching(false);
+      });
+    }, 400);
+    return () => clearTimeout(start);
+  }, [mounted, isConnected, address, chainId, net.chain, marketChain, connector, switchChainAsync]);
 
-    setSwitching(true);
-    const timer = setTimeout(() => setSwitching(false), 6000);
-    ensureWalletChain(net.chain, connector, switchChainAsync).finally(() => {
-      clearTimeout(timer);
-      setSwitching(false);
-    });
-  }, [mounted, isConnected, address, chainId, net.chain, connector, switchChainAsync]);
-
-  const wrong = mounted && isConnected && chainId !== net.chain.id;
+  const wrong = mounted && isConnected && chainId !== net.chain.id && chainId !== marketChain?.id;
   const short = address ? address.slice(0, 6) + "…" + address.slice(-4) : null;
   const label = !mounted
     ? "Connect"

@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { formatUnits } from "viem";
 import { useAccount, usePublicClient } from "wagmi";
 import { marketAbi } from "./abi";
-import { MAINNET_MARKETS } from "./markets";
+import { baseChain, explorerOf } from "./chain";
+import { BASE_MARKETS, DEPLOYED_MARKETS } from "./markets";
 import { useNetwork } from "./useNetwork";
 
 export type ActivityRow = {
@@ -88,7 +89,7 @@ export function useActivity() {
             scope?: string;
           };
           const fmt = (e: string, a: string | null, b: string | null, mktAddr?: string | null) => {
-            const spec = mktAddr ? MAINNET_MARKETS.find((m) => m.market?.toLowerCase() === mktAddr.toLowerCase()) : undefined;
+            const spec = mktAddr ? DEPLOYED_MARKETS.find((m) => m.market?.toLowerCase() === mktAddr.toLowerCase()) : undefined;
             const cDec = spec?.collDecimals ?? net.collDecimals;
             const cSym = spec?.collSymbol ?? net.collSymbol;
             const dDec = spec?.debtDecimals ?? net.debtDecimals;
@@ -107,6 +108,28 @@ export function useActivity() {
             logIndex: r.log_index,
             status: "Confirmed",
           }));
+          // Base has its own block numbers, so its events are listed after Robinhood Chain's instead of interleaved.
+          let baseRows: ActivityRow[] = [];
+          if (net.mode === "mainnet" && BASE_MARKETS.some((m) => m.market)) {
+            try {
+              const b = await fetch(`/api/activity?chainId=${baseChain.id}${mine ? `&account=${address}` : ""}`);
+              const bj = b.status === 200 ? ((await b.json()) as typeof j) : null;
+              if (bj && (bj.scope ?? "market") === (j.scope ?? "market")) {
+                baseRows = bj.rows.map((r) => ({
+                  type: r.event,
+                  group: "Lending",
+                  amt: `${fmt(r.event, r.amount_a, r.amount_b, r.market)} · Base`,
+                  tx: r.tx_hash,
+                  txHref: `${explorerOf(baseChain)}/tx/${r.tx_hash}`,
+                  block: BigInt(r.block_number),
+                  logIndex: r.log_index,
+                  status: "Confirmed",
+                }));
+              }
+            } catch {
+              /* Robinhood Chain activity still renders */
+            }
+          }
           const quoteRows: ActivityRow[] = (j.quotes ?? []).map((qr, idx) => {
             const settled = qr.status === "settled";
             const isExec = settled || qr.status === "submitted" || qr.status === "live_quote";
@@ -134,7 +157,7 @@ export function useActivity() {
               timeLabel: qr.created_at ? new Date(qr.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "1Click",
             };
           });
-          return { rows: [...onchainRows, ...quoteRows], indexedTo: j.indexedTo ?? null, scope: j.scope ?? "market" };
+          return { rows: [...onchainRows, ...baseRows, ...quoteRows], indexedTo: j.indexedTo ?? null, scope: j.scope ?? "market" };
         }
       } catch {
         /* fall through to RPC */

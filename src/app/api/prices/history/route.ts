@@ -34,6 +34,8 @@ const PYTH_MAP: Record<string, string> = {
   BTC: "Crypto.BTC%2FUSD",
   CBBTC: "Crypto.BTC%2FUSD",
   WBTC: "Crypto.BTC%2FUSD",
+  ZEC: "Crypto.ZEC%2FUSD",
+  CBZEC: "Crypto.ZEC%2FUSD",
   TSLA: "Equity.US.TSLA%2FUSD",
   NVDA: "Equity.US.NVDA%2FUSD",
   AAPL: "Equity.US.AAPL%2FUSD",
@@ -207,7 +209,7 @@ async function fetchYahooEquity(sym: string, tf: Timeframe): Promise<CandleSet |
   }
 }
 
-async function fetchCoinbaseCrypto(sym: "ETH" | "BTC", tf: Timeframe): Promise<CandleSet | null> {
+async function fetchCoinbaseCrypto(sym: "ETH" | "BTC" | "ZEC", tf: Timeframe): Promise<CandleSet | null> {
   try {
     const gran = tf === "15m" ? 900 : tf === "1d" ? 86400 : 3600;
     const res = await fetch(`https://api.exchange.coinbase.com/products/${sym}-USD/candles?granularity=${gran}`, {
@@ -273,7 +275,7 @@ export async function GET(req: Request) {
       if (sym === "NVDA" || sym === "TSLA" || sym === "AAPL") {
         data = await fetchYahooEquity(sym, tf);
       } else {
-        const base = sym === "BTC" || sym === "CBBTC" || sym === "WBTC" || sym === "TBTC" ? "BTC" : "ETH";
+        const base = sym === "BTC" || sym === "CBBTC" || sym === "WBTC" || sym === "TBTC" ? "BTC" : sym === "ZEC" || sym === "CBZEC" ? "ZEC" : "ETH";
         data = await fetchCoinbaseCrypto(base, tf);
       }
     }

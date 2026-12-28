@@ -2,14 +2,18 @@ import { NextResponse } from "next/server";
 import { createPublicClient, formatUnits, http, type Address } from "viem";
 import { db } from "@/lib/db";
 import { marketAbi } from "@/lib/abi";
-import { rhMainnet } from "@/lib/chain";
-import { MAINNET_MARKETS } from "@/lib/markets";
+import { baseChain, rhMainnet } from "@/lib/chain";
+import { DEPLOYED_MARKETS, type MarketSpec } from "@/lib/markets";
 import { sendTelegramAlert } from "../route";
 
-const client = createPublicClient({
-  chain: rhMainnet,
-  transport: http("https://4663.rpc.thirdweb.com"),
-});
+const rh = createPublicClient({ chain: rhMainnet, transport: http("https://4663.rpc.thirdweb.com") });
+const onBase = createPublicClient({ chain: baseChain, transport: http(baseChain.rpcUrls.default.http[0]) });
+
+const callsFor = (markets: MarketSpec[], account: Address) =>
+  markets.flatMap((m) => [
+    { address: m.market!, abi: marketAbi, functionName: "healthFactor" as const, args: [account] },
+    { address: m.market!, abi: marketAbi, functionName: "debtOf" as const, args: [account] },
+  ]);
 
 export async function GET() {
   try {
@@ -33,13 +37,19 @@ export async function GET() {
       const lastAlertMs = sub.last_alerted_at ? new Date(sub.last_alerted_at).getTime() : 0;
       const cooldownActive = Date.now() - lastAlertMs < 30 * 60 * 1000; // 30-min cooldown
 
-      const deployedMarkets = MAINNET_MARKETS.filter((m) => !!m.market);
-      const calls = deployedMarkets.flatMap((m) => [
-        { address: m.market!, abi: marketAbi, functionName: "healthFactor" as const, args: [account] },
-        { address: m.market!, abi: marketAbi, functionName: "debtOf" as const, args: [account] },
-      ]);
-
-      const res = await client.multicall({ contracts: calls, allowFailure: true });
+      const rhMarkets = DEPLOYED_MARKETS.filter((m) => m.market && !m.chain);
+      const baseMarkets = DEPLOYED_MARKETS.filter((m) => m.market && m.chain?.id === baseChain.id);
+      const deployedMarkets = [...rhMarkets, ...baseMarkets];
+      const res = [
+        ...(await rh.multicall({ contracts: callsFor(rhMarkets, account), allowFailure: true })),
+        // A Base RPC outage must not stop Robinhood Chain alerts.
+        ...(baseMarkets.length
+          ? await onBase.multicall({ contracts: callsFor(baseMarkets, account), allowFailure: true }).catch((e) => {
+              console.error("Base alert check failed:", e);
+              return [];
+            })
+          : []),
+      ];
       checked++;
 
       let minHf = Infinity;
@@ -72,9 +82,9 @@ export async function GET() {
               ``,
               `<b>Wallet:</b> <code>${shortAcct}</code>`,
               `<b>Current HF:</b> <b>${minHf.toFixed(2)}</b> (Your threshold: ${threshold.toFixed(2)})`,
-              `<b>Outstanding Debt:</b> $${worstDebt.toFixed(2)} USDG`,
+              `<b>Outstanding Debt:</b> $${worstDebt.toFixed(2)} ${worstMarket.debtSymbol}`,
               ``,
-              `Tap below to repay from any chain or top up collateral before liquidation (HF &lt; 1.00):`,
+              `Tap below to repay${worstMarket.chain ? "" : " from any chain"} or top up collateral before liquidation (HF &lt; 1.00):`,
             ].join("\n"),
             worstMarket.id
           );

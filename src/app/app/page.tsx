@@ -13,8 +13,8 @@ import type { Timeframe } from "../api/prices/history/route";
 import { useToast } from "../Toaster";
 import { useLengo, useLengoTx } from "@/lib/useLengo";
 import { useHarmonicSessions } from "@/lib/useHarmonicSession";
-import { MAINNET_MARKETS, TESTNET_MARKET, type MarketSpec } from "@/lib/markets";
-import { txUrl, addrUrl } from "@/lib/chain";
+import { LISTED_MARKETS, TESTNET_MARKET, type MarketSpec } from "@/lib/markets";
+import { explorerOf, setMarketChain } from "@/lib/chain";
 import { useNetwork } from "@/lib/useNetwork";
 
 type Act = "Deposit" | "Borrow" | "Repay" | "Withdraw";
@@ -36,10 +36,20 @@ function MarketsInner() {
   const searchParams = useSearchParams();
   const net = useNetwork();
   const isMainnet = net.mode === "mainnet";
-  const marketList: MarketSpec[] = isMainnet ? MAINNET_MARKETS : [TESTNET_MARKET];
+  const marketList: MarketSpec[] = isMainnet ? LISTED_MARKETS : [TESTNET_MARKET];
 
   const [selectedId, setSelectedId] = useState<string>(marketList[0].id);
   const spec = marketList.find((m) => m.id === selectedId) ?? marketList[0];
+
+  // Base markets live outside the active network: reads, links and wallet switching follow the market's own chain.
+  const chain = spec.chain ?? net.chain;
+  const onNetworkChain = chain.id === net.chain.id;
+  const addrUrl = (addr: string) => `${explorerOf(chain)}/address/${addr}`;
+  const txUrl = (hash: string) => `${explorerOf(chain)}/tx/${hash}`;
+  useEffect(() => {
+    setMarketChain(spec.chain ?? null);
+    return () => setMarketChain(null);
+  }, [spec.chain]);
 
   const MAX_LTV = spec.maxLtv;
   const LIQ = spec.liqThreshold;
@@ -58,13 +68,13 @@ function MarketsInner() {
 
   // Fetch onchain-verified active positions count from server Multicall3 check
   useEffect(() => {
-    const mkt = spec.market ?? net.market;
+    const mkt = spec.market ?? (onNetworkChain ? net.market : undefined);
     if (!mkt) {
       setPosCount(0);
       return;
     }
     let cancelled = false;
-    fetch(`/api/markets/stats?chainId=${net.chain.id}&market=${mkt}`)
+    fetch(`/api/markets/stats?chainId=${chain.id}&market=${mkt}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
         if (!cancelled && j && typeof j.activePositions === "number") {
@@ -75,7 +85,7 @@ function MarketsInner() {
     return () => {
       cancelled = true;
     };
-  }, [net.chain.id, net.market, spec.market, statsTick]);
+  }, [chain.id, onNetworkChain, net.market, spec.market, statsTick]);
 
   const collSym = spec.collSymbol;
   const debtSym = spec.debtSymbol;
@@ -233,8 +243,8 @@ function MarketsInner() {
   return (
     <>
       <div className={s.pageHead}>
-        <div><h1>Markets</h1><p>Isolated crypto &amp; Robinhood stock-token lending on Robinhood Chain. Payout routes via NEAR Intents.</p></div>
-        <span>{isMainnet ? `Mainnet · ${marketList.length} Markets · 4663` : "Testnet · Robinhood Chain · 46630"}</span>
+        <div><h1>Markets</h1><p>Isolated crypto &amp; Robinhood stock-token lending on Robinhood Chain{marketList.some((m) => m.chain) ? " and Base" : ""}. Payout routes via NEAR Intents.</p></div>
+        <span>{isMainnet ? `Mainnet · ${marketList.length} Markets · 4663${marketList.some((m) => m.chain) ? " + 8453" : ""}` : "Testnet · Robinhood Chain · 46630"}</span>
       </div>
 
       <HealthAlert hf={hf} live={L.live} />
@@ -283,10 +293,10 @@ function MarketsInner() {
             <Pair a={collSym} b={debtSym} size={42} />
             <div>
               <h2>{pairLabel}</h2>
-              <p>{spec.category} isolated market · fixed {(APR * 100).toFixed(1)}% APR · {net.chain.name}</p>
+              <p>{spec.category} isolated market · fixed {(APR * 100).toFixed(1)}% APR · {chain.name}</p>
             </div>
             <div className={s.badges}>
-              <span className={s.active}>{isMainnet ? "Mainnet · Live" : "Testnet · Live"}</span>
+              <span className={s.active}>{!L.marketDeployed ? "Not deployed" : isMainnet ? "Mainnet · Live" : "Testnet · Live"}</span>
               {curSession && (
                 <a
                   href={curSession.endpointUrl}
@@ -298,11 +308,11 @@ function MarketsInner() {
                   ● {curSession.label} · {(curSession.ageSec < 0 ? "time unavailable" : fmtAge(curSession.ageSec))} ↗
                 </a>
               )}
-              <a href={addrUrl(spec.market ?? spec.chainlinkFeed ?? spec.collateral, net.mode)} target="_blank" rel="noreferrer">Explorer ↗</a>
+              <a href={addrUrl(spec.market ?? spec.chainlinkFeed ?? spec.collateral)} target="_blank" rel="noreferrer">Explorer ↗</a>
             </div>
           </div>
           {(() => {
-            const mktExp = addrUrl(spec.market ?? spec.chainlinkFeed ?? spec.collateral, net.mode);
+            const mktExp = addrUrl(spec.market ?? spec.chainlinkFeed ?? spec.collateral);
             const totColl = P?.totalCollateral ?? 0;
             const tvl = (totColl * PRICE) + pool.supplied;
             const utilization = pool.supplied > 0 ? (pool.borrowed / pool.supplied) * 100 : 0;
@@ -310,7 +320,7 @@ function MarketsInner() {
             const remVal = P && P.collateralCap !== Infinity ? Math.max(0, P.collateralCap - totColl) : Infinity;
             const remainingCap =
               remVal === Infinity
-                ? "Unlimited"
+                ? (L.marketDeployed ? "Unlimited" : (spec.collateralCapLabel ?? "—"))
                 : `${remVal.toLocaleString("en-US", {
                     minimumFractionDigits: 2,
                     maximumFractionDigits: totColl > 0 && totColl < 1 ? 3 : 2,
@@ -336,7 +346,7 @@ function MarketsInner() {
                 <a href={mktExp} target="_blank" rel="noreferrer" title="Verify Total Borrowed on Explorer">
                   <span>Borrowed <em>↗</em></span><b>{poolPending ? sk : usdAuto(pool.borrowed)}</b>
                 </a>
-                <a href={addrUrl(spec.chainlinkFeed ?? spec.market ?? spec.collateral, net.mode)} target="_blank" rel="noreferrer" title="Verify Chainlink Oracle on Explorer">
+                <a href={addrUrl(spec.chainlinkFeed ?? spec.market ?? spec.collateral)} target="_blank" rel="noreferrer" title="Verify Chainlink Oracle on Explorer">
                   <span>Oracle Price <em>↗</em></span><b>{poolPending && !hist ? sk : usd(PRICE, priceDigits)}</b>
                 </a>
                 <a href={mktExp} target="_blank" rel="noreferrer" title="Fixed Borrow APR">
@@ -353,7 +363,9 @@ function MarketsInner() {
             <span className={paused ? s.warn : s.ok}>
               {paused
                 ? "Market paused (exits & repayments open)"
-                : `Live · Isolated Market · ${net.chain.name}`}
+                : !L.marketDeployed
+                  ? `Not deployed yet · ${chain.name}`
+                  : `Live · Isolated Market · ${chain.name}`}
             </span>
           </div>
           <div className={s.views} role="tablist" aria-label="Market view">
@@ -400,15 +412,15 @@ function MarketsInner() {
                   <Link href="/app/positions" className="btn">
                     Position Health &amp; RWA Overview →
                   </Link>
-                  <Link href="/app/routes?preset=collateral&mode=live" className="btn">
+                  {onNetworkChain && <Link href="/app/routes?preset=collateral&mode=live" className="btn">
                     Cross-Chain Collateral →
-                  </Link>
-                  {wallet.debt > 0 && (
+                  </Link>}
+                  {onNetworkChain && wallet.debt > 0 && (
                     <Link href={`/app/routes?preset=payout&mode=live&amt=${floorDec(wallet.debt, 2)}`} className="btn btn-primary">
                       Route {floorDec(wallet.debt, 2)} USDG Payout →
                     </Link>
                   )}
-                  {debt > 0 && (
+                  {onNetworkChain && debt > 0 && (
                     <Link href={`/app/routes?preset=repay&mode=live&market=${spec.id}&amt=${(debt * 1.02 + 0.25).toFixed(2)}`} className="btn">
                       Repay from Any Chain →
                     </Link>
@@ -535,7 +547,7 @@ Liq. price    = D / (qty × ${LIQ.toFixed(2)}) = ${liqP ? usd(liqP, priceDigits)
                   <div><span>Health factor</span><b><em className={tone(hf)}>{hfTxt(hf)}</em> → <em className={tone(nhf)}>{hfTxt(nhf)}</em></b></div>
                   <div><span>LTV</span><b>{(ltv * 100).toFixed(1)}% → {next.c ? ((next.d / (next.c * PRICE)) * 100).toFixed(1) : "0.0"}%</b></div>
                   <div><span>Debt</span><b>{usd(debt)} → {usd(Math.max(0, next.d))}</b></div>
-                  <div><span><a href="https://robinhoodchain.blockscout.com/token/0xc256e0fb1f93164b8e499746bba593a8e40a7eef" target="_blank" rel="noreferrer">$LENGO Fee Tier ↗</a></span><b className={L.hasLengoTier ? s.ok : ""}>{L.hasLengoTier ? "0% Route Fee Active" : `${L.lengoBal.toLocaleString("en-US", { maximumFractionDigits: 0 })} / 250k LENGO`}</b></div>
+                  {onNetworkChain && <div><span><a href="https://robinhoodchain.blockscout.com/token/0xc256e0fb1f93164b8e499746bba593a8e40a7eef" target="_blank" rel="noreferrer">$LENGO Fee Tier ↗</a></span><b className={L.hasLengoTier ? s.ok : ""}>{L.hasLengoTier ? "0% Route Fee Active" : `${L.lengoBal.toLocaleString("en-US", { maximumFractionDigits: 0 })} / 250k LENGO`}</b></div>}
                 </div>
                 {over && <p className={`${s.note} ${s.bad}`}>Exceeds the allowed maximum.</p>}
                 {blockedByPause && <p className={`${s.note} ${s.bad}`}>Market is paused for new deposits/borrows. Repay and Withdraw remain open.</p>}
@@ -631,7 +643,7 @@ Liq. price    = D / (qty × ${LIQ.toFixed(2)}) = ${liqP ? usd(liqP, priceDigits)
               {userPending ? (
                 <span className="skel skel-lg" />
               ) : (
-                `Wallet · ${wallet.coll.toFixed(4)} ${collSym} · ${wallet.debt.toFixed(2)} ${debtSym} · ${net.chain.name}`
+                `Wallet · ${wallet.coll.toFixed(4)} ${collSym} · ${wallet.debt.toFixed(2)} ${debtSym} · ${chain.name}`
               )}
             </p>
           </div>
@@ -641,13 +653,13 @@ Liq. price    = D / (qty × ${LIQ.toFixed(2)}) = ${liqP ? usd(liqP, priceDigits)
       {tx2.steps && (
         <div className={s.modalWrap} role="dialog" aria-modal="true" aria-label="Transaction">
           <div className={`${s.modal} bevel`}>
-            <span className={s.k}>Transaction · {pairLabel} · {net.chain.name}</span>
+            <span className={s.k}>Transaction · {pairLabel} · {chain.name}</span>
             <h3>{mode === "Borrow" ? act : lendTab}</h3>
             <div className={s.steps}>
               {tx2.steps.map((st, i) => (
                 <div key={i} className={st.state === "done" ? s.sDone : st.state === "sign" || st.state === "pending" ? s.sNow : ""} style={st.state === "failed" ? { color: "var(--red)" } : undefined}>
                   <i>{st.state === "done" ? "✓" : st.state === "failed" ? "×" : i + 1}</i>{st.label}
-                  {st.hash && <a href={txUrl(st.hash, net.mode)} target="_blank" rel="noreferrer" style={{ marginLeft: "auto", fontFamily: "var(--mono)", fontSize: 10, color: "var(--tx2)" }}>tx ↗</a>}
+                  {st.hash && <a href={txUrl(st.hash)} target="_blank" rel="noreferrer" style={{ marginLeft: "auto", fontFamily: "var(--mono)", fontSize: 10, color: "var(--tx2)" }}>tx ↗</a>}
                 </div>
               ))}
             </div>
@@ -655,7 +667,7 @@ Liq. price    = D / (qty × ${LIQ.toFixed(2)}) = ${liqP ? usd(liqP, priceDigits)
               <button className="btn btn-primary" autoFocus disabled={tx2.busy} onClick={tx2.close}>
                 {tx2.busy ? "Working…" : "Close"}
               </button>
-              {mode === "Borrow" && act === "Borrow" && !tx2.busy && tx2.steps.some((st) => st.label === "Confirmed" && st.state === "done") && (
+              {onNetworkChain && mode === "Borrow" && act === "Borrow" && !tx2.busy && tx2.steps.some((st) => st.label === "Confirmed" && st.state === "done") && (
                 <Link href={`/app/routes?preset=payout&mode=live&amt=${floorDec(wallet.debt, 2) || 1}`} className="btn" onClick={tx2.close}>
                   Route {debtSym} Payout →
                 </Link>
@@ -665,7 +677,7 @@ Liq. price    = D / (qty × ${LIQ.toFixed(2)}) = ${liqP ? usd(liqP, priceDigits)
                   Fund AI credits →
                 </Link>
               )}
-              {mode === "Borrow" && act === "Withdraw" && !tx2.busy && tx2.steps.some((st) => st.label === "Confirmed" && st.state === "done") && (
+              {onNetworkChain && mode === "Borrow" && act === "Withdraw" && !tx2.busy && tx2.steps.some((st) => st.label === "Confirmed" && st.state === "done") && (
                 <Link href={`/app/routes?preset=exit&mode=live&market=${spec.id}`} className="btn" onClick={tx2.close}>
                   Exit to Any Chain →
                 </Link>

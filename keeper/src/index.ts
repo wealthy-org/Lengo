@@ -2,7 +2,9 @@
 // and advances the Neon Postgres event index.
 import { createPublicClient, createWalletClient, defineChain, http, parseUnits, type Address, type Hex, type Log } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { neon } from "@neondatabase/serverless";
+import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
+import { base } from "viem/chains";
+import baseManifest from "../../contracts/deployments/8453-markets.json";
 import { marketAbi, oracleAbi, priceOracleAbi } from "../../src/lib/abi";
 import { exceedsDeviationBps, fetchLiveUsdPrice8Dec, type AssetSymbol } from "./priceFeed";
 
@@ -203,8 +205,22 @@ export async function runIndexer(env: Env) {
   const sql = neon(env.DATABASE_URL);
   const pub = createPublicClient({ chain: chainOf(env), transport: http() });
   const chainId = Number(env.CHAIN_ID);
-  const targetMarkets = chainId === 4663 ? MAINNET_ALL_MARKETS : [env.MARKET];
-  const start = BigInt(env.START_BLOCK);
+  const markets = chainId === 4663 ? MAINNET_ALL_MARKETS : [env.MARKET];
+  return indexChain(sql, pub, chainId, markets, BigInt(env.START_BLOCK), 35);
+}
+
+/** Base (8453) markets, once contracts/deployments/8453-markets.json lists one. */
+export async function runBaseIndexer(env: Env) {
+  const markets = Object.values(baseManifest.markets).filter(Boolean) as Address[];
+  if (!isMainnet(env) || !env.DATABASE_URL || !markets.length) return { skipped: "no Base markets" };
+  const pub = createPublicClient({ chain: base, transport: http("https://8453.rpc.thirdweb.com") });
+  // Base makes ~150 blocks per 5 min cron, so a few chunks keep up without eating the subrequest budget.
+  return indexChain(neon(env.DATABASE_URL), pub as unknown as Pub, base.id, markets, BigInt(baseManifest.startBlock), 5);
+}
+
+type Pub = ReturnType<typeof createPublicClient>;
+
+async function indexChain(sql: NeonQueryFunction<false, false>, pub: Pub, chainId: number, targetMarkets: Address[], start: bigint, maxChunks: number) {
   const cur = (await sql`select last_block from indexer_cursor where chain_id = ${chainId}`) as { last_block: string }[];
   let from = cur[0] ? BigInt(cur[0].last_block) - 20n : start;
   if (from < start) from = start;
@@ -214,8 +230,8 @@ export async function runIndexer(env: Env) {
   let chunks = 0;
   let lastEnd = from;
   // Use 999-block spans (1,000 blocks inclusive) to comply with thirdweb / public Orbit RPC getLogs limits,
-  // and cap at 35 chunks per cron invocation to stay well inside Cloudflare Worker subrequest budgets.
-  for (let s = from; s <= head && chunks < 35; s += 1_000n, chunks++) {
+  // and cap chunks per cron invocation to stay well inside Cloudflare Worker subrequest budgets.
+  for (let s = from; s <= head && chunks < maxChunks; s += 1_000n, chunks++) {
     const e = s + 999n > head ? head : s + 999n;
     const logs = (await pub.getContractEvents({
       address: targetMarkets,
@@ -259,6 +275,13 @@ export default {
   async scheduled(event: ScheduledEvent, env: Env, ctx: ExecutionContext) {
     if (event.cron === "*/5 * * * *") ctx.waitUntil(pollHarmonicEvents(env));
     const job = event.cron === "*/4 * * * *" ? runKeeper(env) : runIndexer(env);
+    if (event.cron === "*/5 * * * *") {
+      ctx.waitUntil(
+        runBaseIndexer(env)
+          .then((r) => console.log("base", JSON.stringify(r)))
+          .catch((e) => console.error("base", String(e)))
+      );
+    }
     ctx.waitUntil(
       job
         .then((r) => console.log(event.cron, JSON.stringify(r, (_, v) => (typeof v === "bigint" ? v.toString() : v))))

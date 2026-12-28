@@ -5,7 +5,7 @@ import { useAccount, useReadContracts, useWriteContract, usePublicClient, useSwi
 import { marketAbi, priceOracleAbi, tokenAbi } from "./abi";
 import type { MarketSpec } from "./markets";
 import { useNetwork } from "./useNetwork";
-import { MAINNET_LENGO_TOKEN, LENGO_FEE_DISCOUNT_THRESHOLD } from "./chain";
+import { explorerOf, MAINNET_LENGO_TOKEN, LENGO_FEE_DISCOUNT_THRESHOLD } from "./chain";
 import { ensureWalletChain } from "./walletChain";
 import { useToast } from "@/app/Toaster";
 
@@ -22,6 +22,7 @@ const n = (v: unknown, d: number) => (typeof v === "bigint" ? Number(formatUnits
 export function useLengo(spec?: MarketSpec) {
   const net = useNetwork();
   const { address, isConnected, chainId } = useAccount();
+  const chain = spec?.chain ?? net.chain;
 
   const marketAddr = spec ? spec.market : net.market;
   const collAddr = spec ? spec.collateral : net.collateral!;
@@ -32,7 +33,7 @@ export function useLengo(spec?: MarketSpec) {
   const clFeed = spec?.chainlinkFeed;
   const marketDeployed = !!(marketAddr && collAddr && debtAddr && oracleAddr);
 
-  const onActiveChain = isConnected && chainId === net.chain.id;
+  const onActiveChain = isConnected && chainId === chain.id;
   const acct = (address ?? "0x0000000000000000000000000000000000000000") as Address;
 
   // Wallet token balances ALWAYS read onchain even before a secondary LengoMarket contract is deployed!
@@ -40,8 +41,8 @@ export function useLengo(spec?: MarketSpec) {
     allowFailure: true,
     query: { enabled: !!address },
     contracts: [
-      { address: collAddr, abi: tokenAbi, functionName: "balanceOf", args: [acct], chainId: net.chain.id },
-      { address: debtAddr, abi: tokenAbi, functionName: "balanceOf", args: [acct], chainId: net.chain.id },
+      { address: collAddr, abi: tokenAbi, functionName: "balanceOf", args: [acct], chainId: chain.id },
+      { address: debtAddr, abi: tokenAbi, functionName: "balanceOf", args: [acct], chainId: chain.id },
     ],
   });
 
@@ -49,10 +50,10 @@ export function useLengo(spec?: MarketSpec) {
   const feedQuery = useReadContracts({
     allowFailure: true,
     query: { enabled: !!clFeed && net.mode === "mainnet" },
-    contracts: clFeed ? [{ address: clFeed, abi: clAggAbi, functionName: "latestRoundData", chainId: net.chain.id }] : [],
+    contracts: clFeed ? [{ address: clFeed, abi: clAggAbi, functionName: "latestRoundData", chainId: chain.id }] : [],
   });
 
-  const m = { address: (marketAddr ?? "0x0000000000000000000000000000000000000000") as Address, abi: marketAbi, chainId: net.chain.id } as const;
+  const m = { address: (marketAddr ?? "0x0000000000000000000000000000000000000000") as Address, abi: marketAbi, chainId: chain.id } as const;
 
   const q = useReadContracts({
     allowFailure: true,
@@ -72,7 +73,7 @@ export function useLengo(spec?: MarketSpec) {
     contracts: [
       { ...m, functionName: "getMarketState" },
       { ...m, functionName: "maxOracleAge" },
-      { address: (oracleAddr ?? "0x0000000000000000000000000000000000000000") as Address, abi: priceOracleAbi, functionName: "getPrice", args: [debtAddr], chainId: net.chain.id },
+      { address: (oracleAddr ?? "0x0000000000000000000000000000000000000000") as Address, abi: priceOracleAbi, functionName: "getPrice", args: [debtAddr], chainId: chain.id },
       { ...m, functionName: "paused" },
       { ...m, functionName: "totalCollateral" },
       { ...m, functionName: "collateralCap" },
@@ -89,7 +90,7 @@ export function useLengo(spec?: MarketSpec) {
   const hasLengoTier = lengoBal >= LENGO_FEE_DISCOUNT_THRESHOLD;
 
   const clRound = feedQuery.data?.[0]?.result as readonly [bigint, bigint, bigint, bigint, bigint] | undefined;
-  const clPrice = clRound && clRound[1] > 0n ? Number(formatUnits(clRound[1], 8)) : null;
+  const clPrice = clRound && clRound[1] > 0n ? Number(formatUnits(clRound[1], spec?.feedDecimals ?? 8)) : null;
   const clUpdatedAt = clRound ? Number(clRound[3]) : 0;
 
   const r = q.data;
@@ -160,6 +161,7 @@ export function useLengo(spec?: MarketSpec) {
 
   return {
     net,
+    chain,
     marketDeployed,
     marketAddr,
     live: marketDeployed && onActiveChain && !!address,
@@ -183,9 +185,10 @@ export function useLengo(spec?: MarketSpec) {
 export function useLengoTx(onDone: () => void, spec?: MarketSpec) {
   const net = useNetwork();
   const { address, chainId, connector } = useAccount();
+  const chain = spec?.chain ?? net.chain;
   const { switchChainAsync } = useSwitchChain();
   const { writeContractAsync } = useWriteContract();
-  const client = usePublicClient({ chainId: net.chain.id });
+  const client = usePublicClient({ chainId: chain.id });
   const toast = useToast();
   const [steps, setSteps] = useState<TxStep[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -200,10 +203,10 @@ export function useLengoTx(onDone: () => void, spec?: MarketSpec) {
 
   const run = useCallback(async (act: Act, amount: string, opts: { all?: boolean; debt?: number } = {}) => {
     if (busy || !client || !marketAddr || !collAddr || !debtAddr) return;
-    if (chainId !== net.chain.id) {
-      const switched = await ensureWalletChain(net.chain, connector, switchChainAsync);
+    if (chainId !== chain.id) {
+      const switched = await ensureWalletChain(chain, connector, switchChainAsync);
       if (!switched) {
-        toast.push({ kind: "err", title: `Switch wallet to ${net.chain.name}` });
+        toast.push({ kind: "err", title: `Switch wallet to ${chain.name}` });
         return;
       }
     }
@@ -250,27 +253,27 @@ export function useLengoTx(onDone: () => void, spec?: MarketSpec) {
     try {
       if (needsApprove) {
         upd(0, { state: "sign" });
-        const h = await writeContractAsync({ address: token, abi: tokenAbi, functionName: "approve", args: [marketAddr, approveUnits], chainId: net.chain.id });
+        const h = await writeContractAsync({ address: token, abi: tokenAbi, functionName: "approve", args: [marketAddr, approveUnits], chainId: chain.id });
         upd(0, { state: "pending", hash: h });
         const rc = await client.waitForTransactionReceipt({ hash: h, timeout: 120_000 });
         if (rc.status !== "success") throw new Error("Approval reverted");
         upd(0, { state: "done" }); i = 1;
-        toast.push({ kind: "ok", title: "Approval confirmed", detail: list[0].label, hash: h });
+        toast.push({ kind: "ok", title: "Approval confirmed", detail: list[0].label, hash: h, explorer: explorerOf(chain) });
       }
       const fn = { Deposit: "depositCollateral", Withdraw: "withdrawCollateral", Borrow: "borrow", Repay: "repay", Supply: "supply", WithdrawSupply: "withdrawSupply" }[act] as
         "depositCollateral" | "withdrawCollateral" | "borrow" | "repay" | "supply" | "withdrawSupply";
       upd(i, { state: "sign" });
-      const h = await writeContractAsync({ address: marketAddr, abi: marketAbi, functionName: fn, args: [units], chainId: net.chain.id });
+      const h = await writeContractAsync({ address: marketAddr, abi: marketAbi, functionName: fn, args: [units], chainId: chain.id });
       upd(i, { state: "done", hash: h }); upd(i + 1, { state: "pending", hash: h });
       const rc = await client.waitForTransactionReceipt({ hash: h, timeout: 120_000 });
       if (rc.status !== "success") { upd(i + 1, { state: "failed" }); throw new Error("Transaction reverted"); }
       upd(i + 1, { state: "done" }); upd(i + 2, { state: "done", hash: h });
       if (act === "Borrow" && address) {
         try {
-          sessionStorage.setItem("lengo:lastBorrow", JSON.stringify({ hash: h, amount, symbol: debtSym, market: `${collSym}/${debtSym}`, account: address, chainId: net.chain.id, at: Date.now() }));
+          sessionStorage.setItem("lengo:lastBorrow", JSON.stringify({ hash: h, amount, symbol: debtSym, market: `${collSym}/${debtSym}`, account: address, chainId: chain.id, at: Date.now() }));
         } catch { /* storage unavailable */ }
       }
-      toast.push({ kind: "ok", title: `${act === "WithdrawSupply" ? "Withdraw supply" : act} confirmed`, detail: `${opts.all ? "All" : amount} ${sym} · ${net.chain.name}`, hash: h });
+      toast.push({ kind: "ok", title: `${act === "WithdrawSupply" ? "Withdraw supply" : act} confirmed`, detail: `${opts.all ? "All" : amount} ${sym} · ${chain.name}`, hash: h, explorer: explorerOf(chain) });
       onDone();
     } catch (e) {
       const msg = (e as Error).message || "";
@@ -280,7 +283,7 @@ export function useLengoTx(onDone: () => void, spec?: MarketSpec) {
         : { kind: "err", title: /rejected|denied/i.test(msg) ? "Rejected in wallet" : `${act} failed`, detail: /rejected|denied/i.test(msg) ? undefined : msg.split("\n")[0].slice(0, 140) });
       setSteps((s) => s && s.map((x) => (x.state === "sign" || x.state === "pending" ? { ...x, state: timeout ? "pending" : "failed", label: timeout ? x.label + " · unknown, check explorer" : /rejected|denied/i.test(msg) ? "Rejected in wallet" : x.label } : x)));
     } finally { setBusy(false); }
-  }, [busy, client, address, marketAddr, collAddr, debtAddr, collDec, debtDec, collSym, debtSym, net, chainId, connector, switchChainAsync, writeContractAsync, onDone, toast]);
+  }, [busy, client, address, marketAddr, collAddr, debtAddr, collDec, debtDec, collSym, debtSym, chain, chainId, connector, switchChainAsync, writeContractAsync, onDone, toast]);
 
   return { steps, busy, run, close: () => setSteps(null) };
 }

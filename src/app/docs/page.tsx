@@ -1,13 +1,14 @@
 import s from "../app/trade.module.css";
 import d from "./docs.module.css";
-import { DEPLOYMENTS, MAINNET_LENGO_TOKEN, addrUrl } from "@/lib/chain";
-import { MAINNET_MARKETS } from "@/lib/markets";
+import { baseChain, DEPLOYMENTS, explorerOf, MAINNET_LENGO_TOKEN, addrUrl } from "@/lib/chain";
+import { BASE_MARKETS, MAINNET_MARKETS } from "@/lib/markets";
 
 const toc = [
   ["start", "Getting started"],
   ["formulas", "Risk math & formulas"],
   ["params", "Market parameters"],
   ["contracts", "Contracts & proofs"],
+  ["base", "cbZEC market on Base"],
   ["routes", "Cross-chain routes"],
   ["limits", "Security & disclosures"],
   ["roadmap", "Roadmap"],
@@ -25,6 +26,38 @@ const coreParams: [string, string, string][] = [
 ];
 
 const CHAINLINK_ETH_USD = "0x78F3556b67E17Df817D51Ef5a990cDaF09E8d3A9";
+
+const baseZec = BASE_MARKETS[0];
+const baseUrl = explorerOf(baseChain);
+
+const baseParams: [string, string, string][] = [
+  ["Collateral / Debt", baseZec.pair, "cbZEC 8 dec · USDC 6 dec"],
+  ["Max Borrow LTV", `${Math.round(baseZec.maxLtv * 100)}%`, "Fixed at deployment"],
+  ["Liq. Threshold", `${Math.round(baseZec.liqThreshold * 100)}%`, "50% max close factor · 5% bonus"],
+  ["Borrow APR", `${(baseZec.apr * 100).toFixed(1)}%`, "Fixed rate"],
+  ["Collateral Cap", baseZec.collateralCapLabel ?? "—", "Adjustable by the guardian"],
+  ["Supply Cap", baseZec.supplyCapLabel ?? "—", "Adjustable by the guardian"],
+  ["Price Oracle", "Chainlink ZEC / USD", `Max age ${baseZec.maxOracleAge.toLocaleString("en-US")} s`],
+  ["USDC Price", "$1.00", "Fixed peg in ChainlinkOracle"],
+];
+
+const baseAddrs: [string, string | undefined][] = [
+  ["LengoMarket · cbZEC/USDC", baseZec.market],
+  ["ChainlinkOracle · Base", baseZec.oracle],
+  ["cbZEC · Collateral (8 dec)", baseZec.collateral],
+  ["USDC · Debt Token (6 dec)", baseZec.debtAsset],
+  ["Chainlink · ZEC/USD Feed", baseZec.chainlinkFeed],
+];
+
+const baseProofs: [string, string][] = [
+  ["Deploy ChainlinkOracle", "0x2f6c947dcc32f49c17f414c1791cbb7ccc53c15c30b9299bffdee1be52681e07"],
+  ["Set Chainlink ZEC / USD feed", "0xc48869752e354a37a81f85750bd5bede6479f26d84d9e61a168bcb056d9c72ae"],
+  ["Deploy LengoMarket", "0xf40d9447e7e5afe0e026a4fdb37228daab7c09cffff22074bc3b790ec69078a6"],
+  ["Set caps (10 cbZEC / 5,000 USDC)", "0xd7bb8ee89c19033967b8cc231b29f537117672d9a37f567338e83d3862b96db9"],
+  ["Supply 1 USDC", "0xfa5d71bf8ef8cd00a79140a69bb0936aad13034be31e84b8f24513fb33b1e41b"],
+  ["Deposit 0.002 cbZEC", "0xf8de148f7e6143ce023b37cdc3d3970bfd9e949c2ca8f3d3aacf3434bf511348"],
+  ["Borrow 0.6 USDC", "0x227e2f864d4910182cf46304b8a57105028cfb3cac71137f8e06a5246d571777"],
+];
 
 const shortAddr = (v?: string) => (v && v.length > 14 ? `${v.slice(0, 8)}…${v.slice(-6)}` : v ?? "—");
 
@@ -366,10 +399,74 @@ Est. Liquidation Price  = D / (collateralQuantity × liquidationThreshold)`}</pr
             </div>
           </section>
 
-          {/* 05 · CROSS-CHAIN ROUTES */}
+          {/* 05 · BASE */}
+          <section id="base">
+            <div className={d.secHead}>
+              <h2>05 · cbZEC market on Base</h2>
+              <span className={d.secTag}>Base (8453) · Beta</span>
+            </div>
+            <div className={d.paramGrid}>
+              {baseParams.map(([k, v, sub]) => (
+                <div key={k} className={d.paramCell}>
+                  <span>{k}</span>
+                  <b>{v}</b>
+                  <small>{sub}</small>
+                </div>
+              ))}
+            </div>
+
+            <div className={d.subHead}>Contracts</div>
+            <div className={d.addrGrid}>
+              {baseAddrs.map(([k, v]) => (
+                <div key={k} className={d.addrRow}>
+                  <span>{k}</span>
+                  <b>{v ? <a href={`${baseUrl}/address/${v}`} target="_blank" rel="noreferrer" title={v}>{shortAddr(v)} ↗</a> : "—"}</b>
+                </div>
+              ))}
+            </div>
+
+            <div className={d.subHead}>Deployment &amp; First Loan Transactions</div>
+            <div className={d.addrGrid}>
+              {baseProofs.map(([k, v]) => (
+                <div key={v} className={d.addrRow}>
+                  <span>{k}</span>
+                  <b><a href={`${baseUrl}/tx/${v}`} target="_blank" rel="noreferrer" title={v}>{shortAddr(v)} ↗</a></b>
+                </div>
+              ))}
+            </div>
+
+            <div className={d.cardGrid2} style={{ marginTop: 14 }}>
+              <div className={d.docCard}>
+                <div className={d.docCardHead}><b>Oracle &amp; Guardian Ownership</b><em>No Timelock Yet</em></div>
+                <p>
+                  On Base, one deployer wallet (<code>0x9178…7681</code>) owns <code>ChainlinkOracle</code> and is the market guardian. It can change the price feed without a delay. The 48-hour Timelock described below applies to Robinhood Chain only.
+                </p>
+              </div>
+              <div className={d.docCard}>
+                <div className={d.docCardHead}><b>Review Scope</b><em>Base Not Confirmed</em></div>
+                <p>
+                  This market uses the same <code>LengoMarket</code> and <code>ChainlinkOracle</code> code that Kann Audits reviewed at <code>35b1b35</code>. Kann has not confirmed that the review covers the Base deployment or cbZEC as collateral, and the source is not verified on Basescan yet.
+                </p>
+              </div>
+              <div className={d.docCard}>
+                <div className={d.docCardHead}><b>cbZEC Issuer Controls</b><em>Asset Risk</em></div>
+                <p>
+                  cbZEC is a wrapped token, not native ZEC. Its issuer can block or seize balances, which could affect collateral held by the market.
+                </p>
+              </div>
+              <div className={d.docCard}>
+                <div className={d.docCardHead}><b>Not Supported on Base</b><em>Routes</em></div>
+                <p>
+                  Cross-chain payout, repay and collateral routes work with Robinhood Chain markets only. On Base, deposit cbZEC and borrow or repay USDC directly on <a href="/app?market=cbZEC">Markets</a>.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          {/* 06 · CROSS-CHAIN ROUTES */}
           <section id="routes">
             <div className={d.secHead}>
-              <h2>05 · Cross-chain routes &amp; $LENGO utility</h2>
+              <h2>06 · Cross-chain routes &amp; $LENGO utility</h2>
               <span className={d.secTag}>NEAR Intents 1Click · Live &amp; Preview</span>
             </div>
             <div className={d.cardGrid4}>
@@ -392,10 +489,10 @@ Est. Liquidation Price  = D / (collateralQuantity × liquidationThreshold)`}</pr
             </div>
           </section>
 
-          {/* 06 · SECURITY & DISCLOSURES */}
+          {/* 07 · SECURITY & DISCLOSURES */}
           <section id="limits">
             <div className={d.secHead}>
-              <h2>06 · Security review &amp; architecture disclosures</h2>
+              <h2>07 · Security review &amp; architecture disclosures</h2>
               <span className={d.secTag}>Independent Security Review by HEY Research Lab</span>
             </div>
             <div className={d.cardGrid2}>
@@ -450,10 +547,10 @@ Est. Liquidation Price  = D / (collateralQuantity × liquidationThreshold)`}</pr
             </div>
           </section>
 
-          {/* 07 · ROADMAP */}
+          {/* 08 · ROADMAP */}
           <section id="roadmap">
             <div className={d.secHead}>
-              <h2>07 · Roadmap</h2>
+              <h2>08 · Roadmap</h2>
               <span className={d.secTag}>Execution Milestones</span>
             </div>
             <div className={d.roadGrid}>

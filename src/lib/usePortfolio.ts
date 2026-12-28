@@ -2,7 +2,7 @@
 import { formatUnits, maxUint256, parseAbi, type Address } from "viem";
 import { useAccount, useReadContracts } from "wagmi";
 import { marketAbi, tokenAbi } from "./abi";
-import { MAINNET_MARKETS, TESTNET_MARKET, type MarketSpec } from "./markets";
+import { DEPLOYED_MARKETS, TESTNET_MARKET, type MarketSpec } from "./markets";
 import { useNetwork } from "./useNetwork";
 import { MAINNET_LENGO_TOKEN, LENGO_FEE_DISCOUNT_THRESHOLD } from "./chain";
 
@@ -42,15 +42,14 @@ export type MarketHealthRow = {
   status: "NO_POSITION" | "SAFE" | "NEAR_LT" | "CRITICAL" | "LIQUIDATABLE";
 };
 
-/** Reads all markets' onchain positions, pool states, and Chainlink feeds in one Multicall3 batch. */
+/** Reads all markets' onchain positions, pool states, and Chainlink feeds in one Multicall3 batch per chain. */
 export function usePortfolio() {
   const net = useNetwork();
   const { address, isConnected } = useAccount();
   const isMainnet = net.mode === "mainnet";
-  const markets: MarketSpec[] = isMainnet ? MAINNET_MARKETS : [TESTNET_MARKET];
+  const markets: MarketSpec[] = isMainnet ? DEPLOYED_MARKETS : [TESTNET_MARKET];
   const zero = "0x0000000000000000000000000000000000000000" as Address;
   const acct = (address ?? zero) as Address;
-  const debtToken = markets[0].debtAsset;
 
   // Per market: 5 public reads -> getMarketState, paused, totalCollateral, collateralCap, supplyCap (+ optional Chainlink feed), plus $LENGO token reads
   const poolReads = useReadContracts({
@@ -60,13 +59,14 @@ export function usePortfolio() {
       ...markets.flatMap((m) => {
         const addr = (m.market ?? zero) as Address;
         const feed = (m.chainlinkFeed ?? zero) as Address;
+        const chainId = (m.chain ?? net.chain).id;
         return [
-          { address: addr, abi: marketAbi, functionName: "getMarketState" as const, chainId: net.chain.id },
-          { address: addr, abi: marketAbi, functionName: "paused" as const, chainId: net.chain.id },
-          { address: addr, abi: marketAbi, functionName: "totalCollateral" as const, chainId: net.chain.id },
-          { address: addr, abi: marketAbi, functionName: "collateralCap" as const, chainId: net.chain.id },
-          { address: addr, abi: marketAbi, functionName: "supplyCap" as const, chainId: net.chain.id },
-          { address: feed, abi: clAggAbi, functionName: "latestRoundData" as const, chainId: net.chain.id },
+          { address: addr, abi: marketAbi, functionName: "getMarketState" as const, chainId },
+          { address: addr, abi: marketAbi, functionName: "paused" as const, chainId },
+          { address: addr, abi: marketAbi, functionName: "totalCollateral" as const, chainId },
+          { address: addr, abi: marketAbi, functionName: "collateralCap" as const, chainId },
+          { address: addr, abi: marketAbi, functionName: "supplyCap" as const, chainId },
+          { address: feed, abi: clAggAbi, functionName: "latestRoundData" as const, chainId },
         ];
       }),
       { address: MAINNET_LENGO_TOKEN, abi: tokenAbi, functionName: "totalSupply" as const, chainId: 4663 },
@@ -74,20 +74,20 @@ export function usePortfolio() {
     ],
   });
 
-  // Per market when wallet connected: getPosition, claimOf, collateral balanceOf + 1 shared debt balanceOf at the end
+  // Per market when wallet connected: getPosition, claimOf, collateral balanceOf
   const userReads = useReadContracts({
     allowFailure: true,
     query: { enabled: !!address, refetchInterval: 60000 },
     contracts: [
       ...markets.flatMap((m) => {
         const addr = (m.market ?? zero) as Address;
+        const chainId = (m.chain ?? net.chain).id;
         return [
-          { address: addr, abi: marketAbi, functionName: "getPosition" as const, args: [acct] as const, chainId: net.chain.id },
-          { address: addr, abi: marketAbi, functionName: "claimOf" as const, args: [acct] as const, chainId: net.chain.id },
-          { address: m.collateral, abi: tokenAbi, functionName: "balanceOf" as const, args: [acct] as const, chainId: net.chain.id },
+          { address: addr, abi: marketAbi, functionName: "getPosition" as const, args: [acct] as const, chainId },
+          { address: addr, abi: marketAbi, functionName: "claimOf" as const, args: [acct] as const, chainId },
+          { address: m.collateral, abi: tokenAbi, functionName: "balanceOf" as const, args: [acct] as const, chainId },
         ];
       }),
-      { address: debtToken, abi: tokenAbi, functionName: "balanceOf" as const, args: [acct] as const, chainId: net.chain.id },
     ],
   });
 
@@ -104,7 +104,7 @@ export function usePortfolio() {
     const rawSupCap = pData?.[base + 4]?.result as bigint | undefined;
     const clRound = pData?.[base + 5]?.result as readonly [bigint, bigint, bigint, bigint, bigint] | undefined;
 
-    const clPrice = clRound && clRound[1] > 0n ? Number(formatUnits(clRound[1], 8)) : null;
+    const clPrice = clRound && clRound[1] > 0n ? Number(formatUnits(clRound[1], spec.feedDecimals ?? 8)) : null;
     const clAt = clRound ? Number(clRound[3]) : 0;
 
     const poolSupplied = ms ? num(ms[0], spec.debtDecimals) : 0;
@@ -176,8 +176,6 @@ export function usePortfolio() {
     };
   });
 
-  const debtWalletIdx = markets.length * 3;
-  const walletDebtBal = address ? num(uData?.[debtWalletIdx]?.result, markets[0].debtDecimals) : 0;
   const lengoSupplyIdx = markets.length * 6;
   const lengoSupply = num(pData?.[lengoSupplyIdx]?.result, 18);
   const lengoBal = num(pData?.[lengoSupplyIdx + 1]?.result, 18);
@@ -203,7 +201,6 @@ export function usePortfolio() {
     address,
     rows,
     totals,
-    walletDebtBal,
     lengoBal,
     lengoSupply,
     hasLengoTier,

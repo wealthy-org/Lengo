@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import { txUrl } from "@/lib/chain";
 import s from "./toast.module.css";
 
-type Toast = { id: number; kind: "ok" | "err" | "info"; title: string; detail?: string; hash?: string };
+type Toast = { id: number; kind: "ok" | "err" | "info"; title: string; detail?: string; hash?: string; explorer?: string };
 type Ctx = { push: (t: Omit<Toast, "id">) => void };
 
 const ToastCtx = createContext<Ctx>({ push: () => {} });
@@ -39,7 +39,7 @@ function Item({ t, onClose }: { t: Toast; onClose: () => void }) {
         <b>{t.title}</b>
         {t.detail && <p>{t.detail}</p>}
         {t.hash && (
-          <a href={txUrl(t.hash)} target="_blank" rel="noreferrer" className={s.proof}>
+          <a href={t.explorer ? `${t.explorer}/tx/${t.hash}` : txUrl(t.hash)} target="_blank" rel="noreferrer" className={s.proof}>
             <span>Proof</span>{t.hash.slice(0, 10)}…{t.hash.slice(-8)}<em>View on explorer ↗</em>
           </a>
         )}
