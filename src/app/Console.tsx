@@ -12,13 +12,14 @@ const assets = [
   { sym: "NVDA", name: "NVDA / USDG", st: "LIVE", note: "RH Stock · 24/7", c: "#76b900" },
   { sym: "TSLA", name: "TSLA / USDG", st: "LIVE", note: "RH Stock · 24/7", c: "#e82127" },
   { sym: "AAPL", name: "AAPL / USDG", st: "LIVE", note: "RH Stock · Mkt Hrs", c: "#d4d8dc" },
+  { sym: "cbZEC", name: "cbZEC / USDC", st: "LIVE", note: "Base · 45% LTV", c: "#f4b728" },
   { sym: "USDG", name: "USDG → USDC", st: "LIVE", note: "1Click · 14+ Chains", c: "#7fe0b4" },
 ];
 
 export function MarketList() {
   return (
     <div className={`${s.panel} bevel`}>
-      <div className={s.head}><span>COLLATERAL &amp; ROUTES</span><span>7 MARKETS · LIVE</span></div>
+      <div className={s.head}><span>COLLATERAL &amp; ROUTES</span><span>8 MARKETS · LIVE</span></div>
       <div className={s.scroll} data-lenis-prevent>
         {assets.map((a) => (
           <div key={a.name} className={s.asset}>
@@ -28,14 +29,18 @@ export function MarketList() {
           </div>
         ))}
       </div>
-      <div className={s.foot}><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><span className="dot" /> CHAINLINK · 48H TIMELOCK</span></div>
+      <div className={s.foot}><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><span className="dot" /> CHAINLINK · 48H TIMELOCK ON RH</span></div>
     </div>
   );
 }
 
 const EXPLORER_TX = "https://robinhoodchain.blockscout.com/tx/";
 
-const verifiedProofs = [
+const BASE_TX = "https://basescan.org/tx/";
+
+const verifiedProofs: { k: string; b: string; h: string; full: string; amt: string; tag: string; base?: boolean }[] = [
+  { k: "ZEC·BORROW", b: "76,399,442", h: "0x227e…1777", full: "0x227e2f864d4910182cf46304b8a57105028cfb3cac71137f8e06a5246d571777", amt: "0.60 USDC ← cbZEC", tag: "BASE ↗", base: true },
+  { k: "ZEC·DEPOSIT",b: "76,399,136", h: "0xf8de…1348", full: "0xf8de148f7e6143ce023b37cdc3d3970bfd9e949c2ca8f3d3aacf3434bf511348", amt: "0.002 cbZEC LOCK", tag: "BASE ↗", base: true },
   { k: "X·COLLAT",   b: "127,405,450", h: "0x3508…caa0", full: "0x35088cbdefaf9f738ef95bb9227195a6123f4e2396abdc61747153a22ae6caa0", amt: "SOL → WETH → BORROW", tag: "1CLICK ↗" },
   { k: "RWA·PAYOUT", b: "127,383,056", h: "0x353f…b093", full: "0x353fac6f1dfcb4f391a9cfcf9dbb0168c2e00edb70bc42ace762b18f4dc5b093", amt: "NVDA LOAN → BASE USDC", tag: "1CLICK ↗" },
   { k: "RWA·BORROW", b: "126,708,484", h: "0x25e8…18f3", full: "0x25e833ef9a3f0023e482083921945fce3574341ec44670a5e3f9b1e07eed18f3", amt: "0.20 USDG ← NVDA", tag: "TX ↗" },
@@ -81,11 +86,11 @@ export function EventStream() {
         {verifiedProofs.map((e, i) => (
           <a
             key={e.full}
-            href={`${EXPLORER_TX}${e.full}`}
+            href={`${e.base ? BASE_TX : EXPLORER_TX}${e.full}`}
             target="_blank"
             rel="noreferrer"
             className={`${s.ev} ${i === hot ? s.evHot : ""}`}
-            title={`Verify ${e.k} (${e.h}) on Blockscout`}
+            title={`Verify ${e.k} (${e.h}) on ${e.base ? "Basescan" : "Blockscout"}`}
           >
             <span className={s.blk}>{e.b}</span>
             <div><b>{e.k}</b><small>{e.h} · {e.amt}</small></div>
@@ -94,7 +99,7 @@ export function EventStream() {
         ))}
       </div>
       <Link href="/receipts" className={s.foot}>
-        <span>CHAIN 4663 · BLOCKSCOUT</span>
+        <span>RH 4663 · BASE 8453</span>
         <span className={s.on}>ALL RECEIPTS →</span>
       </Link>
     </div>

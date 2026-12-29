@@ -15,12 +15,13 @@ const tick = [["WETH/USDG","APR","8.00%"],["Max LTV","","60%"],["Liq. threshold"
 const params = [["Max borrow LTV","60%"],["Liquidation threshold","75%"],["Eligible when","HF < 1"],["Liquidator bonus","5%"],["Close factor","50% per call"],["Borrow APR","8% fixed"],["TVL caps (beta)","25 WETH · 50k USDG"],["Oracle","Chainlink ETH/USD"]];
 const disclosure: [string, string, "live" | "preview" | "muted", string][] = [
   ["Lending engine", "Isolated WETH / USDG market · Sourcify verified", "live", "Audited by Kann Audits · v2 contracts with fixes deployed, app migration next"],
-  ["Collateral markets", "7 isolated Crypto & RWA Stock markets live onchain", "live", "Expand USDG liquidity depth across BTC & Equity pools"],
-  ["Supply & borrow", "Public USDG lending · 8.0% fixed borrow APR", "live", "Dynamic utilization interest curve"],
-  ["Price oracle", "Chainlink ETH/BTC/RWA feeds · owned by 48h Timelock (2 EOA signers)", "live", "Multisig signers for the oracle Timelock"],
+  ["Collateral markets", "7 isolated Crypto & RWA Stock markets on Robinhood Chain", "live", "Expand USDG liquidity depth across BTC & Equity pools"],
+  ["cbZEC market on Base", "cbZEC / USDC on Base (8453) · 45% max LTV · 10 cbZEC and 5,000 USDC caps", "live", "48h Timelock for its oracle, which a single EOA owns today"],
+  ["Supply & borrow", "Public USDG lending at 8.0% fixed borrow APR · USDC on Base at 9.0%", "live", "Dynamic utilization interest curve"],
+  ["Price oracle", "Chainlink ETH/BTC/RWA feeds on Robinhood Chain · owned by 48h Timelock (2 EOA signers)", "live", "Multisig signers for the oracle Timelock"],
   ["Cross-chain flows", "1Click Collateral, 14+ chain Payout & Any-Chain Repay", "live", "Single-signature atomic intent wrapper"],
   ["$LENGO utility token", "0xc256…7eef on RH 4663 · 0% 1Click routing fee tier (≥250k LENGO)", "live", "Staked LENGO borrow APR rebate & risk-param governance"],
-  ["Native BTC & ZEC", "In research — not accepted on Mainnet yet", "muted", "Origin-chain lock, proof & redemption"],
+  ["Native BTC & ZEC", "In research, not accepted yet. cbZEC on Base is Coinbase-wrapped ZEC", "muted", "Origin-chain lock, proof & redemption"],
   ["Safety rails", "Beta caps · non-custodial exit always open · guardian is a single EOA", "live", "Move market guardian (pause & caps) to a multisig"],
 ];
 const phases = [
@@ -32,7 +33,9 @@ const phases = [
 ] as const;
 const contracts = [
   ["LengoMarket.sol", "0x8f1C…5900 + 6 isolated Crypto & RWA Stock markets on RH 4663", "Core"],
+  ["LengoMarket.sol (Base)", "0xd77a…6f2D · cbZEC / USDC on Base 8453", "Core"],
   ["ChainlinkOracle.sol", "0xAc89…c6da · Keeperless Chainlink ETH/BTC/RWA adapter", "Oracle"],
+  ["ChainlinkOracle.sol (Base)", "0x8Fc5…F3e0 · Chainlink ZEC/USD adapter", "Oracle"],
   ["$LENGO Token (Mainnet)", "0xc256…7eef · Onchain 0% 1Click routing fee tier & governance", "Utility"],
   ["WETH & RWA Collateral", "WETH, cbBTC, WBTC, USDe, NVDA, TSLA & AAPL isolated collateral", "Asset"],
   ["USDG (Mainnet)", "0x5fc5…d168 · Global Dollar, 6 decimals, borrow & supply", "Asset"],
@@ -76,7 +79,7 @@ export default function Landing() {
                 <span>Liquidity across chains</span>
               </h1>
             </div>
-            <p className={`${s.sub} bevel`}>Your assets on one chain. Your liquidity on another. Borrow against collateral across networks, settled on Robinhood Chain.</p>
+            <p className={`${s.sub} bevel`}>Your assets on one chain. Your liquidity on another. Borrow against collateral across networks, settled on Robinhood Chain, with a cbZEC market on Base.</p>
             <div className={s.ctas}>
               <Link href="/app" className="btn btn-primary">Launch App →</Link>
               <Link href="/receipts" className="btn">Onchain Receipts →</Link>
@@ -85,6 +88,7 @@ export default function Landing() {
             <CopyCA address="0xc256e0fb1f93164b8e499746bba593a8e40a7eef" />
             <div className={s.badgesRow}>
               <span>Live on Robinhood Chain Mainnet (4663)</span>
+              <span>cbZEC on Base (8453)</span>
               <span>Chainlink Oracle · Keeperless</span>
               <span>1Click Payout · Live</span>
             </div>
@@ -95,13 +99,13 @@ export default function Landing() {
       </section>
 
       <section id="twosides" className={s.section}>
-        <Head n="00" label="Cross-chain architecture" a="Two sides of lending." b="Collateral origin meets liquidity destination." aside="All 7 isolated Crypto & RWA Stock markets (WETH, cbBTC, WBTC, USDe, NVDA, TSLA, AAPL) are deployed and live on Robinhood Chain Mainnet (4663), with NEAR Intents 1Click routing cross-chain collateral, 14+ chain stablecoin payouts, and any-chain debt repayment. Holding ≥250,000 $LENGO (0xc256…7eef) unlocks 0% app routing fees." />
+        <Head n="00" label="Cross-chain architecture" a="Two sides of lending." b="Collateral origin meets liquidity destination." aside="All 7 isolated Crypto & RWA Stock markets (WETH, cbBTC, WBTC, USDe, NVDA, TSLA, AAPL) are deployed and live on Robinhood Chain Mainnet (4663), with NEAR Intents 1Click routing cross-chain collateral, 14+ chain stablecoin payouts, and any-chain debt repayment. One more market, cbZEC / USDC, runs on Base (8453). Holding ≥250,000 $LENGO (0xc256…7eef) unlocks 0% app routing fees." />
         <div className={s.split} data-stagger>
           <div className={`${s.side} bevel`}>
             <span className={s.k}>Side A · collateral &amp; RWA markets</span>
-            <h3>7 isolated markets on Robinhood Chain</h3>
-            <p>Deposit WETH, cbBTC, WBTC, USDe, or tokenized equities (NVDA, TSLA, AAPL) directly on Robinhood Chain — or route collateral from Solana, Base, Arbitrum &amp; Ethereum via NEAR Intents 1Click.</p>
-            <div className={s.chips}><i>WETH · Live</i><i>cbBTC · Live</i><i>NVDA · Live</i><i>TSLA · Live</i><i>AAPL · Live</i></div>
+            <h3>7 markets on Robinhood Chain, 1 on Base</h3>
+            <p>Deposit WETH, cbBTC, WBTC, USDe, or tokenized equities (NVDA, TSLA, AAPL) directly on Robinhood Chain — or route collateral from Solana, Base, Arbitrum &amp; Ethereum via NEAR Intents 1Click. On Base, deposit cbZEC and borrow USDC.</p>
+            <div className={s.chips}><i>WETH · Live</i><i>cbBTC · Live</i><i>NVDA · Live</i><i>TSLA · Live</i><i>AAPL · Live</i><i>cbZEC · Base</i></div>
           </div>
           <div className={s.core}>
             <span className={s.beam} />
@@ -150,11 +154,11 @@ Liq. price     = D / (qty × liqThreshold)`}</pre>
       </section>
 
       <section id="disclosure" className={s.section}>
-        <Head n="05" label="Disclosure" a="What is live." b="What is next." aside="Every status below reflects what is deployed and verifiable today on Robinhood Chain Mainnet (4663) — zero inflated claims." />
+        <Head n="05" label="Disclosure" a="What is live." b="What is next." aside="Every status below reflects what is deployed and verifiable today on Robinhood Chain (4663) and Base (8453)." />
         <div className={`${s.table} bevel`} data-reveal>
           <div className={s.tHead}>
             <span>Capability</span>
-            <span><i className={`${s.pill} ${s.pillLive}`}>● Live on Robinhood Chain Mainnet (4663)</i></span>
+            <span><i className={`${s.pill} ${s.pillLive}`}>● Live on Mainnet</i></span>
             <span><i className={s.pill}>○ Next Milestone</i></span>
           </div>
           {disclosure.map(([cap, nowTxt, tone, nextTxt]) => (
